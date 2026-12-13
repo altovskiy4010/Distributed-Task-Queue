@@ -3,6 +3,8 @@ package queue
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
@@ -210,4 +212,51 @@ func TestFail(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConcurrentDequeue(t *testing.T) {
+	q := &InMemoryQueue{}
+
+	tasksCount := 100
+
+	for i := 0; i < tasksCount; i++ {
+		_, err := q.Enqueue(fmt.Sprintf("task type: %d", i+1), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, i+1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var wg sync.WaitGroup
+
+	for i := 0; i < 10; i++ {
+		wg.Go(func() {
+			for j := 0; j < 10; j++ {
+				currentTask, err := q.Dequeue()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+
+				if err = q.Complete(currentTask.ID); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+
+	wg.Wait()
+
+	completedTasks := 0
+
+	for _, currentTask := range q.tasks {
+		if currentTask.Status == task.CompletedStatus {
+			completedTasks++
+		}
+	}
+
+	if completedTasks < tasksCount {
+		t.Errorf("Number of completed task are less than expected, wanted: %d, got: %d", tasksCount, completedTasks)
+	}
+
 }
