@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 
 type InMemoryQueue struct {
 	tasks []*task.Task
+	mu    sync.RWMutex
 }
 
 func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task.Task, error) {
@@ -45,6 +47,10 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 		Error:      "",
 	}
 
+	q.mu.Lock()
+
+	defer q.mu.Unlock()
+
 	q.tasks = append(q.tasks, newTask)
 
 	return newTask.CloneTask(), nil
@@ -52,6 +58,10 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 
 func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 	var currentTask *task.Task
+
+	q.mu.Lock()
+
+	defer q.mu.Unlock()
 
 	for _, current := range q.tasks {
 		if current.Status == task.PendingStatus {
@@ -74,6 +84,10 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 }
 
 func (q *InMemoryQueue) Complete(taskID string) error {
+	q.mu.Lock()
+
+	defer q.mu.Unlock()
+
 	taskToComplete, err := q.getPointerByIDLocked(taskID)
 	if err != nil {
 		return err
@@ -93,6 +107,10 @@ func (q *InMemoryQueue) Complete(taskID string) error {
 }
 
 func (q *InMemoryQueue) GetByID(taskID string) (*task.Task, error) {
+	q.mu.RLock()
+
+	defer q.mu.RUnlock()
+
 	currentTask, err := q.getPointerByIDLocked(taskID)
 	if err != nil {
 		return nil, err
@@ -114,6 +132,10 @@ func (q *InMemoryQueue) getPointerByIDLocked(taskID string) (*task.Task, error) 
 }
 
 func (q *InMemoryQueue) Fail(taskID, errorDescription string) error {
+	q.mu.Lock()
+
+	defer q.mu.Unlock()
+
 	taskToFail, err := q.getPointerByIDLocked(taskID)
 	if err != nil {
 		return err
