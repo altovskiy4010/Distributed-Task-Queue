@@ -1,48 +1,72 @@
 package queue
 
 import (
+	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
-type InMemoryQueue []*task.Task
+type InMemoryQueue struct {
+	tasks []*task.Task
+}
 
-func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) error {
+func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task.Task, error) {
 	taskUUID, err := uuid.NewV7()
 	if err != nil {
-		return err
+		return nil, err
+	}
+
+	if strings.TrimSpace(taskType) == "" {
+		return nil, errs.EmptyTaskTypeError
+	}
+
+	if !json.Valid(payload) {
+		return nil, errs.InvalidPayloadJSONError
 	}
 
 	taskID := taskUUID.String()
 
-	*q = append(*q, &task.Task{
+	newTask := &task.Task{
 		ID:         taskID,
 		Type:       taskType,
 		Status:     task.PendingStatus,
-		Payload:    payload,
+		Payload:    bytes.Clone(payload),
 		CreatedAt:  time.Now().UTC(),
 		StartedAt:  nil,
 		FinishedAt: nil,
 		Error:      "",
-	})
+	}
 
-	return nil
+	q.tasks = append(q.tasks, newTask)
+
+	return services.CloneTask(newTask), nil
 }
 
 func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
-	if len(*q) == 0 {
+	if len(q.tasks) == 0 {
 		return nil, errs.EmptyQueueError
 	}
 
-	currentTask := (*q)[0]
-	*q = (*q)[1:]
+	var currentTask *task.Task
+
+	for _, current := range q.tasks {
+		if current.Status == task.PendingStatus {
+			currentTask = current
+			break
+		}
+	}
+
+	if currentTask == nil {
+		return nil, errs.EmptyQueueError
+	}
 
 	currentTask.Status = task.RunningStatus
 
@@ -50,13 +74,11 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 
 	currentTask.StartedAt = &currentTime
 
-	*q = append(*q, currentTask)
-
-	return currentTask, nil
+	return services.CloneTask(currentTask), nil
 }
 
 func (q *InMemoryQueue) Complete(taskID string) error {
-	taskToComplete, err := q.GetByID(taskID)
+	taskToComplete, err := q.getPointerByID(taskID)
 	if err != nil {
 		return err
 	}
@@ -75,24 +97,35 @@ func (q *InMemoryQueue) Complete(taskID string) error {
 }
 
 func (q *InMemoryQueue) GetByID(taskID string) (*task.Task, error) {
-	for _, currentTask := range *q {
+	for _, currentTask := range q.tasks {
 		if currentTask.ID == taskID {
-			return currentTask, nil
 
+			return services.CloneTask(currentTask), nil
 		}
 	}
 
-	return nil, errors.New("no task with given ID in queue")
+	return nil, errs.InvalidTaskIDError
+}
+
+func (q *InMemoryQueue) getPointerByID(taskID string) (*task.Task, error) {
+	for _, currentTask := range q.tasks {
+		if currentTask.ID == taskID {
+
+			return currentTask, nil
+		}
+	}
+
+	return nil, errs.InvalidTaskIDError
 }
 
 func (q *InMemoryQueue) Fail(taskID, errorDescription string) error {
-	taskToFail, err := q.GetByID(taskID)
+	taskToFail, err := q.getPointerByID(taskID)
 	if err != nil {
 		return err
 	}
 
 	if taskToFail.Status != task.RunningStatus {
-		return errors.New("can't fail task that isn't running")
+		return fmt.Errorf("can't fail task that isn't running: %w", errs.InvalidStateTransitionError)
 	}
 
 	taskToFail.Status = task.FailedStatus
