@@ -3,176 +3,210 @@ package queue
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"testing"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
-func TestInMemoryQueueEnqueue(t *testing.T) {
+func TestEnqueue(t *testing.T) {
 	tests := []struct {
 		name     string
-		existing InMemoryQueue
 		taskType string
 		payload  json.RawMessage
+		wantErr  error
 	}{
-		{name: "empty queue", taskType: "email", payload: json.RawMessage(`{"to":"test@example.com"}`)},
-		{name: "nonempty queue", existing: InMemoryQueue{&task.Task{ID: "existing"}}, taskType: "report", payload: json.RawMessage(`{"month":6}`)},
+		{name: "Empty task name", taskType: "", payload: []byte(`{"name":"Vasya"}`), wantErr: errs.EmptyTaskTypeError},
+		{name: "Task name that only contains spaces", taskType: "      ", payload: []byte(`{"name":"Vasya"}`), wantErr: errs.EmptyTaskTypeError},
+		{name: "Invalid json payload", taskType: "process image", payload: []byte(`{"name":"img.png`), wantErr: errs.InvalidPayloadJSONError},
+		{name: "Valid data", taskType: "process image", payload: []byte(`{"width": 1280, "height": 720}`), wantErr: nil},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			q := slices.Clone(tt.existing)
-			if err := q.Enqueue(tt.taskType, tt.payload); err != nil {
-				t.Fatalf("Enqueue() error = %v", err)
+			queue := InMemoryQueue{}
+			currentTask, err := queue.Enqueue(tt.taskType, tt.payload)
+
+			if tt.wantErr != err {
+				t.Fatalf("unexpected error, wanted: %v, got: %v", tt.wantErr, err)
 			}
-			if len(q) != len(tt.existing)+1 {
-				t.Fatalf("queue length = %d, want %d", len(q), len(tt.existing)+1)
+
+			if tt.wantErr != nil {
+				return
 			}
-			if !slices.Equal(q[:len(tt.existing)], tt.existing) {
-				t.Fatal("Enqueue() changed the existing queue entries")
+
+			taskByID, err := queue.GetByID(currentTask.ID)
+
+			if err != nil {
+				t.Fatal(err)
 			}
-			got := q[len(q)-1]
-			if got == nil || got.ID == "" || got.Type != tt.taskType ||
-				!slices.Equal(got.Payload, tt.payload) || got.Status != task.PendingStatus ||
-				got.CreatedAt.IsZero() || got.StartedAt != nil || got.FinishedAt != nil {
-				t.Errorf("unexpected enqueued task: %+v", got)
+
+			if currentTask.Type != tt.taskType || taskByID.Type != tt.taskType {
+				t.Errorf("different task types, first copy have: %s, second: %s, expected: %s", currentTask.Type, taskByID.Type, tt.taskType)
+			}
+
+			if currentTask.Status != task.PendingStatus {
+				t.Errorf("unexpected task status, wanted: %s, got: %s", task.PendingStatus, currentTask.Status)
 			}
 		})
 	}
 }
 
-func TestInMemoryQueueDequeue(t *testing.T) {
-	single := &task.Task{ID: "single", Status: task.PendingStatus}
-	first := &task.Task{ID: "first", Status: task.PendingStatus}
-	second := &task.Task{ID: "second", Status: task.PendingStatus}
-	tests := []struct {
-		name      string
-		queue     InMemoryQueue
-		wantTask  *task.Task
-		wantQueue InMemoryQueue
-		wantErr   error
-	}{
-		{name: "empty queue", wantErr: errs.EmptyQueueError},
-		{
-			name:      "starts the only task once",
-			queue:     InMemoryQueue{single},
-			wantTask:  single,
-			wantQueue: InMemoryQueue{single},
-		},
-		{
-			name:      "starts the first task",
-			queue:     InMemoryQueue{first, second},
-			wantTask:  first,
-			wantQueue: InMemoryQueue{second, first},
-		},
-	}
+func TestEnqueueCopiesPayload(t *testing.T) {
+	queue := InMemoryQueue{}
+	const original = `{"width":1280}`
+	payload := json.RawMessage(original)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.queue.Dequeue()
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Dequeue() error = %v, want %v", err, tt.wantErr)
-			}
-			if got != tt.wantTask {
-				t.Fatalf("Dequeue() = %+v, want %+v", got, tt.wantTask)
-			}
-			if got != nil && (got.Status != task.RunningStatus || got.StartedAt == nil || got.StartedAt.IsZero()) {
-				t.Errorf("unexpected dequeued task: %+v", got)
-			}
-			if !slices.Equal(tt.queue, tt.wantQueue) {
-				t.Errorf("queue after Dequeue() = %v (length %d), want %v (length %d)", tt.queue, len(tt.queue), tt.wantQueue, len(tt.wantQueue))
-			}
-		})
+	enqueued, err := queue.Enqueue("process image", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload[0] = '['
+
+	stored, err := queue.GetByID(enqueued.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(stored.Payload) != original {
+		t.Errorf("stored payload = %q, want %q", stored.Payload, original)
 	}
 }
 
-func TestInMemoryQueueComplete(t *testing.T) {
+func TestDequeue(t *testing.T) {
 	tests := []struct {
-		name       string
-		status     task.TaskStatus
-		wantStatus task.TaskStatus
-		wantErr    error
+		name   string
+		status task.TaskStatus
 	}{
-		{name: "running task", status: task.RunningStatus, wantStatus: task.CompletedStatus},
-		{name: "pending task", status: task.PendingStatus, wantStatus: task.PendingStatus, wantErr: errs.InvalidStateTransitionError},
+		{name: "empty queue"},
+		{name: "only task dequeued twice", status: task.PendingStatus},
+		{name: "completed task", status: task.CompletedStatus},
+		{name: "failed task", status: task.FailedStatus},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entry := &task.Task{ID: "task", Status: tt.status}
-			q := InMemoryQueue{entry}
-			if err := q.Complete(entry.ID); !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Complete() error = %v, want %v", err, tt.wantErr)
+			queue := InMemoryQueue{}
+			if tt.status != "" {
+				queue.tasks = []*task.Task{{ID: "only", Status: tt.status}}
 			}
-			if entry.Status != tt.wantStatus {
-				t.Errorf("task status = %q, want %q", entry.Status, tt.wantStatus)
-			}
-			if tt.wantErr == nil {
-				if entry.FinishedAt == nil || entry.FinishedAt.IsZero() {
-					t.Error("Complete() did not set FinishedAt")
+			if tt.status == task.PendingStatus {
+				got, err := queue.Dequeue()
+				if err != nil {
+					t.Fatal(err)
 				}
-			} else if entry.FinishedAt != nil {
-				t.Errorf("FinishedAt = %v, want nil", entry.FinishedAt)
-			}
-		})
-	}
-}
-
-func TestInMemoryQueueGetByID(t *testing.T) {
-	first := &task.Task{ID: "first"}
-	second := &task.Task{ID: "second"}
-	tests := []struct {
-		name string
-		id   string
-		want *task.Task
-	}{
-		{name: "existing ID", id: second.ID, want: second},
-		{name: "missing ID", id: "missing"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			q := InMemoryQueue{first, second}
-			got, err := q.GetByID(tt.id)
-			if (err != nil) != (tt.want == nil) {
-				t.Errorf("GetByID(%q) error = %v, want error %t", tt.id, err, tt.want == nil)
-			}
-			if got != tt.want {
-				t.Errorf("GetByID(%q) = %+v, want %+v", tt.id, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestInMemoryQueueFail(t *testing.T) {
-	tests := []struct {
-		name       string
-		status     task.TaskStatus
-		wantStatus task.TaskStatus
-		wantErr    bool
-	}{
-		{name: "running task", status: task.RunningStatus, wantStatus: task.FailedStatus},
-		{name: "pending task", status: task.PendingStatus, wantStatus: task.PendingStatus, wantErr: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			entry := &task.Task{ID: "task", Status: tt.status}
-			q := InMemoryQueue{entry}
-			if err := q.Fail(entry.ID, "worker failed"); (err != nil) != tt.wantErr {
-				t.Fatalf("Fail() error = %v, want error %t", err, tt.wantErr)
-			}
-			if entry.Status != tt.wantStatus {
-				t.Errorf("task status = %q, want %q", entry.Status, tt.wantStatus)
-			}
-			if !tt.wantErr {
-				if entry.FinishedAt == nil || entry.FinishedAt.IsZero() {
-					t.Error("Fail() did not set FinishedAt")
+				if got.ID != "only" || got.Status != task.RunningStatus || got.StartedAt == nil {
+					t.Fatalf("unexpected dequeued task: %+v", got)
 				}
-			} else if entry.FinishedAt != nil {
-				t.Errorf("FinishedAt = %v, want nil", entry.FinishedAt)
+			}
+
+			if _, err := queue.Dequeue(); !errors.Is(err, errs.EmptyQueueError) {
+				t.Errorf("Dequeue() error = %v, want %v", err, errs.EmptyQueueError)
+			}
+		})
+	}
+}
+
+func TestDequeueFIFO(t *testing.T) {
+	queue := InMemoryQueue{}
+	var ids []string
+	for _, taskType := range []string{"first", "second", "third"} {
+		enqueued, err := queue.Enqueue(taskType, json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, enqueued.ID)
+	}
+
+	for i, wantID := range ids {
+		got, err := queue.Dequeue()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID != wantID {
+			t.Errorf("Dequeue() #%d returned ID %q, want %q", i+1, got.ID, wantID)
+		}
+	}
+}
+
+func TestComplete(t *testing.T) {
+	queue := InMemoryQueue{tasks: []*task.Task{{ID: "running", Status: task.RunningStatus}}}
+
+	if err := queue.Complete("running"); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.Complete("running"); !errors.Is(err, errs.InvalidStateTransitionError) {
+		t.Errorf("second Complete() error = %v, want %v", err, errs.InvalidStateTransitionError)
+	}
+
+	stored, err := queue.GetByID("running")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != task.CompletedStatus || stored.FinishedAt == nil {
+		t.Errorf("unexpected completed task: %+v", stored)
+	}
+}
+
+func TestGetByID(t *testing.T) {
+	queue := InMemoryQueue{tasks: []*task.Task{{ID: "existing", Type: "report", Payload: json.RawMessage(`{}`)}}}
+
+	t.Run("missing ID", func(t *testing.T) {
+		if _, err := queue.GetByID("missing"); !errors.Is(err, errs.InvalidTaskIDError) {
+			t.Errorf("GetByID() error = %v, want %v", err, errs.InvalidTaskIDError)
+		}
+	})
+
+	t.Run("returned task is a copy", func(t *testing.T) {
+		got, err := queue.GetByID("existing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got.Type = "changed"
+		got.Payload[0] = '['
+
+		stored, err := queue.GetByID("existing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stored.Type != "report" || string(stored.Payload) != "{}" {
+			t.Errorf("stored task changed: type = %q, payload = %q", stored.Type, stored.Payload)
+		}
+	})
+}
+
+func TestFail(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  task.TaskStatus
+		wantErr error
+	}{
+		{name: "running task", status: task.RunningStatus},
+		{name: "pending task", status: task.PendingStatus, wantErr: errs.InvalidStateTransitionError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			queue := InMemoryQueue{tasks: []*task.Task{{ID: "task", Status: tt.status}}}
+			const description = "worker failed"
+
+			if err := queue.Fail("task", description); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Fail() error = %v, want %v", err, tt.wantErr)
+			}
+			stored, err := queue.GetByID("task")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantErr != nil {
+				if stored.Status != tt.status || stored.Error != "" || stored.FinishedAt != nil {
+					t.Errorf("task changed after rejected Fail(): %+v", stored)
+				}
+				return
+			}
+			if stored.Status != task.FailedStatus || stored.FinishedAt == nil {
+				t.Errorf("unexpected failed task: %+v", stored)
+			}
+			if stored.Error != description {
+				t.Errorf("stored error = %q, want %q", stored.Error, description)
 			}
 		})
 	}
