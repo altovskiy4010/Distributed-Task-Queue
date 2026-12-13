@@ -74,7 +74,7 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 }
 
 func (q *InMemoryQueue) Complete(taskID string) error {
-	taskToComplete, err := q.getPointerByID(taskID)
+	taskToComplete, err := q.getPointerByIDLocked(taskID)
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (q *InMemoryQueue) Complete(taskID string) error {
 }
 
 func (q *InMemoryQueue) GetByID(taskID string) (*task.Task, error) {
-	currentTask, err := q.getPointerByID(taskID)
+	currentTask, err := q.getPointerByIDLocked(taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,8 @@ func (q *InMemoryQueue) GetByID(taskID string) (*task.Task, error) {
 	return currentTask.CloneTask(), nil
 }
 
-func (q *InMemoryQueue) getPointerByID(taskID string) (*task.Task, error) {
+// Caller must hold q.mu
+func (q *InMemoryQueue) getPointerByIDLocked(taskID string) (*task.Task, error) {
 	for _, currentTask := range q.tasks {
 		if currentTask.ID == taskID {
 
@@ -113,7 +114,7 @@ func (q *InMemoryQueue) getPointerByID(taskID string) (*task.Task, error) {
 }
 
 func (q *InMemoryQueue) Fail(taskID, errorDescription string) error {
-	taskToFail, err := q.getPointerByID(taskID)
+	taskToFail, err := q.getPointerByIDLocked(taskID)
 	if err != nil {
 		return err
 	}
