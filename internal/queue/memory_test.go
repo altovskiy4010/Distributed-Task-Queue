@@ -260,3 +260,46 @@ func TestConcurrentDequeue(t *testing.T) {
 	}
 
 }
+
+func TestConcurrentEnqueue(t *testing.T) {
+	q := &InMemoryQueue{}
+
+	var wg sync.WaitGroup
+
+	const totalTasksAmount = 1000
+
+	const tasksForOneWorker = 100
+
+	const workersCount = 10
+
+	for i := 0; i < workersCount; i++ {
+		wg.Go(func() {
+			for j := 0; j < tasksForOneWorker; j++ {
+				_, err := q.Enqueue(fmt.Sprintf("%d", j*100+i), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, j*100+i)))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+
+	wg.Wait()
+
+	ids := make(map[string]struct{})
+
+	for i := 0; i < totalTasksAmount; i++ {
+		currentTask, err := q.Dequeue()
+		if err != nil {
+			t.Errorf("task amount is less than expected, wanted: %d, got: %d, error: %v", totalTasksAmount, len(q.tasks), err)
+			return
+		}
+
+		if _, ok := ids[currentTask.ID]; ok {
+			t.Error("task id is not unique")
+		}
+
+		ids[currentTask.ID] = struct{}{}
+	}
+
+}
