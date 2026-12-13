@@ -8,4 +8,5 @@ var (
 	InvalidStateTransitionError error = errors.New("can not execute state transition")
 	EmptyTaskTypeError          error = errors.New("task type is empty")
 	InvalidPayloadJSONError     error = errors.New("invalid payload JSON")
+	InvalidTaskIDError          error = errors.New("invalid task id")
 )
