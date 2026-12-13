@@ -1,6 +1,7 @@
 package task
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 )
@@ -23,4 +24,24 @@ type Task struct {
 	StartedAt  *time.Time
 	FinishedAt *time.Time
 	Error      string
+}
+
+func (t *Task) CloneTask() *Task {
+	if t == nil {
+		return nil
+	}
+
+	cloned := *t
+	cloned.Payload = bytes.Clone(t.Payload)
+
+	if t.StartedAt != nil {
+		startedAt := *t.StartedAt
+		cloned.StartedAt = &startedAt
+	}
+	if t.FinishedAt != nil {
+		finishedAt := *t.FinishedAt
+		cloned.FinishedAt = &finishedAt
+	}
+
+	return &cloned
 }

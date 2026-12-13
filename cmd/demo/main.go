@@ -7,16 +7,16 @@ import (
 )
 
 func main() {
-	queue := queue.InMemoryQueue{}
+	q := queue.InMemoryQueue{}
 
-	photo, err1 := queue.Enqueue("compress photo", []byte(`{"width": 1280, "height": 720}`))
-	video, err2 := queue.Enqueue("compress video", []byte(`{"width": 1920, "height": 1080, "fps": `))
-	audio, err3 := queue.Enqueue(" ", []byte(`{"format": "mp3"}`))
+	photo, err1 := q.Enqueue("compress photo", []byte(`{"width": 1280, "height": 720}`))
+	video, err2 := q.Enqueue("compress video", []byte(`{"width": 1920, "height": 1080, "fps": `))
+	audio, err3 := q.Enqueue(" ", []byte(`{"format": "mp3"}`))
 
 	if err1 != nil {
 		fmt.Println(err1)
 	} else {
-		if photoTask, err4 := queue.GetByID(photo.ID); err4 == nil {
+		if photoTask, err4 := q.GetByID(photo.ID); err4 == nil {
 			fmt.Println("photo task status: ", photoTask.Status)
 		}
 	}
@@ -24,7 +24,7 @@ func main() {
 	if err2 != nil {
 		fmt.Println(err2)
 	} else {
-		if videoTask, err5 := queue.GetByID(video.ID); err5 == nil {
+		if videoTask, err5 := q.GetByID(video.ID); err5 == nil {
 			fmt.Println("video task status: ", videoTask.Status)
 		}
 	}
@@ -32,7 +32,7 @@ func main() {
 	if err3 != nil {
 		fmt.Println(err3)
 	} else {
-		if audioTask, err6 := queue.GetByID(audio.ID); err6 == nil {
+		if audioTask, err6 := q.GetByID(audio.ID); err6 == nil {
 			fmt.Println("audio task status: ", audioTask.Status)
 		}
 	}

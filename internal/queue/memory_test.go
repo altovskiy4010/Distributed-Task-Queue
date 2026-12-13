@@ -27,7 +27,7 @@ func TestEnqueue(t *testing.T) {
 			queue := InMemoryQueue{}
 			currentTask, err := queue.Enqueue(tt.taskType, tt.payload)
 
-			if tt.wantErr != err {
+			if !errors.Is(tt.wantErr, err) {
 				t.Fatalf("unexpected error, wanted: %v, got: %v", tt.wantErr, err)
 			}
 

@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
-	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
+
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
@@ -47,14 +47,10 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 
 	q.tasks = append(q.tasks, newTask)
 
-	return services.CloneTask(newTask), nil
+	return newTask.CloneTask(), nil
 }
 
 func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
-	if len(q.tasks) == 0 {
-		return nil, errs.EmptyQueueError
-	}
-
 	var currentTask *task.Task
 
 	for _, current := range q.tasks {
@@ -74,7 +70,7 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 
 	currentTask.StartedAt = &currentTime
 
-	return services.CloneTask(currentTask), nil
+	return currentTask.CloneTask(), nil
 }
 
 func (q *InMemoryQueue) Complete(taskID string) error {
@@ -97,14 +93,12 @@ func (q *InMemoryQueue) Complete(taskID string) error {
 }
 
 func (q *InMemoryQueue) GetByID(taskID string) (*task.Task, error) {
-	for _, currentTask := range q.tasks {
-		if currentTask.ID == taskID {
-
-			return services.CloneTask(currentTask), nil
-		}
+	currentTask, err := q.getPointerByID(taskID)
+	if err != nil {
+		return nil, err
 	}
 
-	return nil, errs.InvalidTaskIDError
+	return currentTask.CloneTask(), nil
 }
 
 func (q *InMemoryQueue) getPointerByID(taskID string) (*task.Task, error) {
