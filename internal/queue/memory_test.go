@@ -266,40 +266,49 @@ func TestConcurrentEnqueue(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	const totalTasksAmount = 1000
-
 	const tasksForOneWorker = 100
 
 	const workersCount = 10
+	const totalTasksAmount = workersCount * tasksForOneWorker
+	ids := make(chan string, totalTasksAmount)
 
 	for i := 0; i < workersCount; i++ {
 		wg.Go(func() {
 			for j := 0; j < tasksForOneWorker; j++ {
-				_, err := q.Enqueue(fmt.Sprintf("%d", j*100+i), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, j*100+i)))
+				currentTask, err := q.Enqueue(fmt.Sprintf("%d", j*100+i), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, j*100+i)))
 				if err != nil {
 					t.Error(err)
 					return
 				}
+				ids <- currentTask.ID
 			}
 		})
 	}
 
 	wg.Wait()
 
-	ids := make(map[string]struct{})
+	close(ids)
+
+	enqueuedIDs := make(map[string]struct{}, totalTasksAmount)
+	for id := range ids {
+		if _, exists := enqueuedIDs[id]; exists {
+			t.Errorf("Enqueue() returned duplicate task ID %q", id)
+		}
+		enqueuedIDs[id] = struct{}{}
+	}
+	if len(enqueuedIDs) != totalTasksAmount {
+		t.Fatalf("Enqueue() returned %d unique task IDs, want %d", len(enqueuedIDs), totalTasksAmount)
+	}
 
 	for i := 0; i < totalTasksAmount; i++ {
 		currentTask, err := q.Dequeue()
 		if err != nil {
-			t.Errorf("task amount is less than expected, wanted: %d, got: %d, error: %v", totalTasksAmount, len(q.tasks), err)
-			return
+			t.Fatalf("Dequeue() after %d of %d tasks: %v", i, totalTasksAmount, err)
 		}
 
-		if _, ok := ids[currentTask.ID]; ok {
-			t.Error("task id is not unique")
+		if _, exists := enqueuedIDs[currentTask.ID]; !exists {
+			t.Fatalf("Dequeue() returned an unknown or duplicate task ID %q", currentTask.ID)
 		}
-
-		ids[currentTask.ID] = struct{}{}
+		delete(enqueuedIDs, currentTask.ID)
 	}
-
 }
