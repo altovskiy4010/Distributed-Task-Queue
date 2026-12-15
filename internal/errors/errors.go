@@ -8,4 +8,8 @@ var (
 	EmptyTaskTypeError          = errors.New("task type is empty")
 	InvalidPayloadJSONError     = errors.New("invalid payload JSON")
 	InvalidTaskIDError          = errors.New("invalid task id")
+	HandlerAlreadyExistErr      = errors.New("handler with this task type already exist")
+	HandlerDoesntExistErr       = errors.New("handler does not exist")
+	NilPointerErr               = errors.New("unexpected nil pointer")
+	InvalidWorkersCount         = errors.New("invalid workers count")
 )
