@@ -152,7 +152,7 @@ func enqueuePoolTask(t *testing.T, q *queue.InMemoryQueue, taskType, payload str
 	return enqueued.ID
 }
 
-func startTestPool(t *testing.T, q *queue.InMemoryQueue, registry *Registry, workers int) func() {
+func startTestPool(t *testing.T, q Queue, registry *Registry, workers int) func() {
 	t.Helper()
 	pool, err := NewPool(q, registry, workers, time.Millisecond)
 	if err != nil {
