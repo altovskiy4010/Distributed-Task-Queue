@@ -29,7 +29,7 @@ func TestEnqueue(t *testing.T) {
 			queue := InMemoryQueue{}
 			currentTask, err := queue.Enqueue(tt.taskType, tt.payload)
 
-			if !errors.Is(tt.wantErr, err) {
+			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("unexpected error, wanted: %v, got: %v", tt.wantErr, err)
 			}
 
@@ -217,25 +217,31 @@ func TestFail(t *testing.T) {
 func TestConcurrentDequeue(t *testing.T) {
 	q := &InMemoryQueue{}
 
-	tasksCount := 100
+	const workersCount = 10
+	const tasksPerWorker = 10
+	const tasksCount = workersCount * tasksPerWorker
+	enqueuedIDs := make(map[string]struct{}, tasksCount)
 
 	for i := 0; i < tasksCount; i++ {
-		_, err := q.Enqueue(fmt.Sprintf("task type: %d", i+1), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, i+1)))
+		enqueued, err := q.Enqueue(fmt.Sprintf("task type: %d", i+1), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, i+1)))
 		if err != nil {
 			t.Fatal(err)
 		}
+		enqueuedIDs[enqueued.ID] = struct{}{}
 	}
 
 	var wg sync.WaitGroup
+	dequeuedIDs := make(chan string, tasksCount)
 
-	for i := 0; i < 10; i++ {
+	for range workersCount {
 		wg.Go(func() {
-			for j := 0; j < 10; j++ {
+			for range tasksPerWorker {
 				currentTask, err := q.Dequeue()
 				if err != nil {
 					t.Error(err)
 					return
 				}
+				dequeuedIDs <- currentTask.ID
 
 				if err = q.Complete(currentTask.ID); err != nil {
 					t.Error(err)
@@ -246,6 +252,18 @@ func TestConcurrentDequeue(t *testing.T) {
 	}
 
 	wg.Wait()
+	close(dequeuedIDs)
+
+	for id := range dequeuedIDs {
+		if _, exists := enqueuedIDs[id]; !exists {
+			t.Errorf("Dequeue() returned an unknown or duplicate task ID %q", id)
+			continue
+		}
+		delete(enqueuedIDs, id)
+	}
+	if len(enqueuedIDs) != 0 {
+		t.Errorf("%d enqueued tasks were not dequeued", len(enqueuedIDs))
+	}
 
 	completedTasks := 0
 
@@ -255,10 +273,9 @@ func TestConcurrentDequeue(t *testing.T) {
 		}
 	}
 
-	if completedTasks < tasksCount {
-		t.Errorf("Number of completed task are less than expected, wanted: %d, got: %d", tasksCount, completedTasks)
+	if completedTasks != tasksCount {
+		t.Errorf("completed %d tasks, want %d", completedTasks, tasksCount)
 	}
-
 }
 
 func TestConcurrentEnqueue(t *testing.T) {
@@ -310,5 +327,67 @@ func TestConcurrentEnqueue(t *testing.T) {
 			t.Fatalf("Dequeue() returned an unknown or duplicate task ID %q", currentTask.ID)
 		}
 		delete(enqueuedIDs, currentTask.ID)
+	}
+}
+
+func TestConcurrentReadWrite(t *testing.T) {
+	q := &InMemoryQueue{}
+	const taskType = "report"
+	const payload = `{"page":1}`
+	const attempts = 100
+
+	initial, err := q.Enqueue(taskType, json.RawMessage(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range 4 {
+		wg.Go(func() {
+			<-start
+			for range attempts {
+				stored, err := q.GetByID(initial.ID)
+				if err != nil {
+					t.Errorf("GetByID(): %v", err)
+					return
+				}
+				if stored.ID != initial.ID || stored.Type != taskType || string(stored.Payload) != payload {
+					t.Errorf("unexpected task: %+v", stored)
+					return
+				}
+			}
+		})
+	}
+
+	wg.Go(func() {
+		<-start
+		running, err := q.Dequeue()
+		if err != nil {
+			t.Errorf("Dequeue(): %v", err)
+			return
+		}
+		if err := q.Complete(running.ID); err != nil {
+			t.Errorf("Complete(): %v", err)
+			return
+		}
+
+		for range attempts {
+			if _, err := q.Enqueue("email", json.RawMessage(`{"to":"anna@example.com"}`)); err != nil {
+				t.Errorf("Enqueue(): %v", err)
+				return
+			}
+		}
+	})
+
+	close(start)
+	wg.Wait()
+
+	stored, err := q.GetByID(initial.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != task.CompletedStatus {
+		t.Errorf("task status = %q, want %q", stored.Status, task.CompletedStatus)
 	}
 }

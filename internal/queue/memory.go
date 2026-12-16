@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
 
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
@@ -26,7 +26,7 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 		return nil, err
 	}
 
-	if strings.TrimSpace(taskType) == "" {
+	if services.IsTaskTypeEmpty(taskType) {
 		return nil, errs.EmptyTaskTypeError
 	}
 
