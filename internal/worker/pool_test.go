@@ -36,20 +36,27 @@ func TestPoolExecution(t *testing.T) {
 func TestPoolFailedTask(t *testing.T) {
 	q := &queue.InMemoryQueue{}
 	registry := NewRegistry()
+	const failedPayload = `{"email":"anna@example.com"}`
 	handlerErr := errors.New("email service unavailable")
-	if err := registry.Register("sendEmail", func(json.RawMessage) error {
-		return handlerErr
+	if err := registry.Register("sendEmail", func(payload json.RawMessage) error {
+		if string(payload) == failedPayload {
+			return handlerErr
+		}
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	id := enqueuePoolTask(t, q, "sendEmail", `{"email":"anna@example.com"}`)
+	failedID := enqueuePoolTask(t, q, "sendEmail", failedPayload)
+	successID := enqueuePoolTask(t, q, "sendEmail", `{"email":"boris@example.com"}`)
 	startTestPool(t, q, registry, 1)
 
-	stored := waitForTaskStatus(t, q, id, task.FailedStatus)
+	stored := waitForTaskStatus(t, q, failedID, task.FailedStatus)
 	if stored.Error != handlerErr.Error() {
 		t.Errorf("task error = %q, want %q", stored.Error, handlerErr.Error())
 	}
+
+	waitForTaskStatus(t, q, successID, task.CompletedStatus)
 }
 
 func TestPoolUnknownHandler(t *testing.T) {
