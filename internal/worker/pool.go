@@ -32,7 +32,7 @@ func NewPool(q *queue.InMemoryQueue, registry *Registry, workersCount int, pollI
 		return nil, errs.InvalidWorkersCountErr
 	}
 
-	if pollInterval < 0 {
+	if pollInterval <= 0 {
 		return nil, errs.InvalidPollIntervalErr
 	}
 
@@ -68,16 +68,18 @@ func (p *Pool) worker(ctx context.Context, id int) {
 
 		case <-timer.C:
 			if ctx.Err() != nil {
-				continue
+				return
 			}
 
 			task, err := p.queue.Dequeue()
 
 			if err != nil {
+
 				if !errors.Is(err, errs.EmptyQueueError) {
 					log.Printf("unknown error in worker %d, while trying to dequeue task: %v\n", id, err)
 					return
 				}
+
 				timer.Reset(p.pollInterval)
 				continue
 			}
@@ -87,10 +89,13 @@ func (p *Pool) worker(ctx context.Context, id int) {
 			handler, err := p.registry.Get(task.Type)
 
 			if err != nil {
+
 				if errors.Is(err, errs.HandlerDoesntExistErr) {
+
 					if setStatusErr := p.queue.Fail(task.ID, err.Error()); setStatusErr != nil {
 						log.Printf("error in changing task status to fail: %v", setStatusErr)
 					}
+
 					continue
 				}
 
@@ -99,7 +104,12 @@ func (p *Pool) worker(ctx context.Context, id int) {
 			}
 
 			if err := handler(task.Payload); err != nil {
-				p.queue.Fail(task.ID, err.Error())
+				setStatusErr := p.queue.Fail(task.ID, err.Error())
+
+				if setStatusErr != nil {
+					log.Printf("error in changing task status to fail: %v", setStatusErr)
+				}
+
 				continue
 			}
 
