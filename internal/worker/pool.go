@@ -29,7 +29,11 @@ func NewPool(q *queue.InMemoryQueue, registry *Registry, workersCount int, pollI
 	}
 
 	if workersCount < 1 {
-		return nil, errs.InvalidWorkersCount
+		return nil, errs.InvalidWorkersCountErr
+	}
+
+	if pollInterval < 0 {
+		return nil, errs.InvalidPollIntervalErr
 	}
 
 	return &Pool{
@@ -63,6 +67,10 @@ func (p *Pool) worker(ctx context.Context, id int) {
 			return
 
 		case <-timer.C:
+			if ctx.Err() != nil {
+				continue
+			}
+
 			task, err := p.queue.Dequeue()
 
 			if err != nil {
@@ -71,15 +79,19 @@ func (p *Pool) worker(ctx context.Context, id int) {
 					return
 				}
 				timer.Reset(p.pollInterval)
-				break
+				continue
 			}
+
+			timer.Reset(0 * time.Millisecond)
 
 			handler, err := p.registry.Get(task.Type)
 
 			if err != nil {
 				if errors.Is(err, errs.HandlerDoesntExistErr) {
-					p.queue.Fail(task.ID, err.Error())
-					break
+					if setStatusErr := p.queue.Fail(task.ID, err.Error()); setStatusErr != nil {
+						log.Printf("error in changing task status to fail: %v", setStatusErr)
+					}
+					continue
 				}
 
 				log.Printf("unknown error in worker %d, while trying to get handler: %v\n", id, err)
@@ -88,12 +100,12 @@ func (p *Pool) worker(ctx context.Context, id int) {
 
 			if err := handler(task.Payload); err != nil {
 				p.queue.Fail(task.ID, err.Error())
-				break
+				continue
 			}
 
-			p.queue.Complete(task.ID)
-
-			timer.Reset(0 * time.Millisecond)
+			if err := p.queue.Complete(task.ID); err != nil {
+				log.Printf("error in changing task status to complete: %v\n", err)
+			}
 		}
 	}
 }
