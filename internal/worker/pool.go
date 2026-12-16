@@ -9,17 +9,16 @@ import (
 	"time"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
-	"github.com/altovskiy4010/Distributed-Task-Queue/internal/queue"
 )
 
 type Pool struct {
-	queue        *queue.InMemoryQueue
+	queue        Queue
 	registry     *Registry
 	workerCount  int
 	pollInterval time.Duration
 }
 
-func NewPool(q *queue.InMemoryQueue, registry *Registry, workersCount int, pollInterval time.Duration) (*Pool, error) {
+func NewPool(q Queue, registry *Registry, workersCount int, pollInterval time.Duration) (*Pool, error) {
 	if q == nil {
 		return nil, fmt.Errorf("nil queue pointer: %w", errs.NilPointerErr)
 	}
