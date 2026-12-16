@@ -11,5 +11,6 @@ var (
 	HandlerAlreadyExistErr      = errors.New("handler with this task type already exist")
 	HandlerDoesntExistErr       = errors.New("handler does not exist")
 	NilPointerErr               = errors.New("unexpected nil pointer")
-	InvalidWorkersCount         = errors.New("invalid workers count")
+	InvalidWorkersCountErr      = errors.New("invalid workers count")
+	InvalidPollIntervalErr      = errors.New("poll interval less or equal to zero")
 )
