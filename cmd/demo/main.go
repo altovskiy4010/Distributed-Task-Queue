@@ -7,13 +7,22 @@ import (
 	"time"
 
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/queue"
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/worker"
 )
 
 func main() {
 	q := &queue.InMemoryQueue{}
+
+	taskService, err := services.NewTaskService(q)
+
+	if err != nil {
+		panic(err)
+	}
+
 	reg := worker.NewRegistry()
+
 	const taskType = "createReport"
 	if err := reg.Register(taskType, func(payload json.RawMessage) error {
 		log.Printf("processing report %s", payload)
@@ -42,7 +51,7 @@ func main() {
 
 	taskIDs := make([]string, 0, len(tasks))
 	for _, pending := range tasks {
-		enqueued, err := q.Enqueue(pending.Type, pending.Payload)
+		enqueued, err := taskService.CreateTask(pending.Type, pending.Payload)
 		if err != nil {
 			log.Fatalf("enqueue %s: %v", pending.Type, err)
 		}
@@ -54,7 +63,7 @@ func main() {
 	pool.Run(ctx)
 
 	for _, id := range taskIDs {
-		stored, err := q.GetByID(id)
+		stored, err := taskService.GetTask(id)
 		if err != nil {
 			log.Fatalf("get task %s: %v", id, err)
 		}
