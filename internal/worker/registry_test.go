@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
 func TestRegister(t *testing.T) {
@@ -21,10 +21,10 @@ func TestRegister(t *testing.T) {
 		wantErr     error
 	}{
 		{name: "Valid data", taskType: "sendEmail", handler: handler},
-		{name: "Empty task type", handler: handler, wantErr: errs.EmptyTaskTypeError},
-		{name: "Whitespace-only task type", taskType: " \t\n", handler: handler, wantErr: errs.EmptyTaskTypeError},
-		{name: "Nil handler", taskType: "sendEmail", wantErr: errs.NilPointerErr},
-		{name: "Duplicate task type", taskType: "sendEmail", handler: replacement, preRegister: true, wantErr: errs.HandlerAlreadyExistErr},
+		{name: "Empty task type", handler: handler, wantErr: task.ErrEmptyTaskType},
+		{name: "Whitespace-only task type", taskType: " \t\n", handler: handler, wantErr: task.ErrEmptyTaskType},
+		{name: "Nil handler", taskType: "sendEmail", wantErr: ErrNilHandler},
+		{name: "Duplicate task type", taskType: "sendEmail", handler: replacement, preRegister: true, wantErr: ErrHandlerAlreadyExists},
 	}
 
 	for _, tt := range tests {
@@ -41,8 +41,8 @@ func TestRegister(t *testing.T) {
 			}
 
 			if tt.wantErr != nil && !tt.preRegister {
-				if _, err := registry.Get(tt.taskType); !errors.Is(err, errs.HandlerDoesntExistErr) {
-					t.Fatalf("Get(%q) error = %v, want %v", tt.taskType, err, errs.HandlerDoesntExistErr)
+				if _, err := registry.Get(tt.taskType); !errors.Is(err, ErrHandlerNotFound) {
+					t.Fatalf("Get(%q) error = %v, want %v", tt.taskType, err, ErrHandlerNotFound)
 				}
 				return
 			}
@@ -91,7 +91,7 @@ func TestRegisterGet(t *testing.T) {
 	}
 
 	handler, err := registry.Get("unknown")
-	if handler != nil || !errors.Is(err, errs.HandlerDoesntExistErr) {
-		t.Errorf("Get(%q): want a nil handler and %v, got error %v", "unknown", errs.HandlerDoesntExistErr, err)
+	if handler != nil || !errors.Is(err, ErrHandlerNotFound) {
+		t.Errorf("Get(%q): want a nil handler and %v, got error %v", "unknown", ErrHandlerNotFound, err)
 	}
 }

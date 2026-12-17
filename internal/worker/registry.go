@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
@@ -22,15 +21,15 @@ func NewRegistry() *Registry {
 
 func (r *Registry) Register(taskType string, handler Handler) error {
 	if _, ok := r.handlers[taskType]; ok {
-		return errs.HandlerAlreadyExistErr
+		return ErrHandlerAlreadyExists
 	}
 
 	if task.IsTaskTypeEmpty(taskType) {
-		return errs.EmptyTaskTypeError
+		return task.ErrEmptyTaskType
 	}
 
 	if handler == nil {
-		return fmt.Errorf("nil instead of handler function: %w", errs.NilPointerErr)
+		return fmt.Errorf("nil instead of handler function: %w", ErrNilHandler)
 	}
 
 	r.handlers[taskType] = handler
@@ -40,7 +39,7 @@ func (r *Registry) Register(taskType string, handler Handler) error {
 
 func (r *Registry) Get(taskType string) (Handler, error) {
 	if handler, ok := r.handlers[taskType]; !ok {
-		return nil, errs.HandlerDoesntExistErr
+		return nil, ErrHandlerNotFound
 	} else {
 		return handler, nil
 	}

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/queue"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
@@ -65,8 +64,8 @@ func TestPoolUnknownHandler(t *testing.T) {
 	startTestPool(t, q, NewRegistry(), 1)
 
 	stored := waitForTaskStatus(t, q, id, task.FailedStatus)
-	if stored.Error != errs.HandlerDoesntExistErr.Error() {
-		t.Errorf("task error = %q, want %q", stored.Error, errs.HandlerDoesntExistErr)
+	if stored.Error != ErrHandlerNotFound.Error() {
+		t.Errorf("task error = %q, want %q", stored.Error, ErrHandlerNotFound)
 	}
 }
 
