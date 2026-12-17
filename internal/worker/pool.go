@@ -3,12 +3,9 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"sync"
 	"time"
-
-	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
 )
 
 type Pool struct {
@@ -20,19 +17,19 @@ type Pool struct {
 
 func NewPool(q Queue, registry *Registry, workersCount int, pollInterval time.Duration) (*Pool, error) {
 	if q == nil {
-		return nil, fmt.Errorf("nil queue pointer: %w", errs.NilPointerErr)
+		panic("pool: queue can not be nil")
 	}
 
 	if registry == nil {
-		return nil, fmt.Errorf("nil registry pointer: %w", errs.NilPointerErr)
+		panic("pool: registry can not be nil")
 	}
 
 	if workersCount < 1 {
-		return nil, errs.InvalidWorkersCountErr
+		panic("pool: workers count must be greater than zero")
 	}
 
-	if pollInterval <= 0 {
-		return nil, errs.InvalidPollIntervalErr
+	if pollInterval < 1 {
+		panic("pool: poll interval must be greater than zero")
 	}
 
 	return &Pool{
@@ -70,15 +67,12 @@ func (p *Pool) worker(ctx context.Context, id int) {
 				return
 			}
 
-			task, err := p.queue.Dequeue()
-
+			task, found, err := p.queue.Dequeue()
 			if err != nil {
-
-				if !errors.Is(err, errs.EmptyQueueError) {
-					log.Printf("unknown error in worker %d, while trying to dequeue task: %v\n", id, err)
-					return
-				}
-
+				log.Printf("worker %d: dequeue task: %v", id, err)
+				return
+			}
+			if !found {
 				timer.Reset(p.pollInterval)
 				continue
 			}
@@ -89,7 +83,7 @@ func (p *Pool) worker(ctx context.Context, id int) {
 
 			if err != nil {
 
-				if errors.Is(err, errs.HandlerDoesntExistErr) {
+				if errors.Is(err, ErrHandlerDoesntExist) {
 
 					if setStatusErr := p.queue.Fail(task.ID, err.Error()); setStatusErr != nil {
 						log.Printf("error in changing task status to fail: %v", setStatusErr)
