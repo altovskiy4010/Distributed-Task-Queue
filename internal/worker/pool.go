@@ -17,19 +17,19 @@ type Pool struct {
 
 func NewPool(q Queue, registry *Registry, workersCount int, pollInterval time.Duration) (*Pool, error) {
 	if q == nil {
-		panic("pool: queue can not be nil")
+		return nil, errors.New("pool: queue can not be nil")
 	}
 
 	if registry == nil {
-		panic("pool: registry can not be nil")
+		return nil, errors.New("pool: registry can not be nil")
 	}
 
 	if workersCount < 1 {
-		panic("pool: workers count must be greater than zero")
+		return nil, errors.New("pool: workers count must be greater than zero")
 	}
 
 	if pollInterval < 1 {
-		panic("pool: poll interval must be greater than zero")
+		return nil, errors.New("pool: poll interval must be greater than zero")
 	}
 
 	return &Pool{
