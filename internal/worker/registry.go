@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
-	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
 type Handler func(payload json.RawMessage) error
@@ -25,7 +25,7 @@ func (r *Registry) Register(taskType string, handler Handler) error {
 		return errs.HandlerAlreadyExistErr
 	}
 
-	if services.IsTaskTypeEmpty(taskType) {
+	if task.IsTaskTypeEmpty(taskType) {
 		return errs.EmptyTaskTypeError
 	}
 

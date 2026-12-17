@@ -3,6 +3,7 @@ package task
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -44,4 +45,9 @@ func (t *Task) CloneTask() *Task {
 	}
 
 	return &cloned
+}
+
+func IsTaskTypeEmpty(taskType string) bool {
+	return (strings.TrimSpace(taskType) == "")
+
 }

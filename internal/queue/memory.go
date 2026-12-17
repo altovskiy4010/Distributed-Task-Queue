@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
-	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
 
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
@@ -26,7 +25,7 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 		return nil, err
 	}
 
-	if services.IsTaskTypeEmpty(taskType) {
+	if task.IsTaskTypeEmpty(taskType) {
 		return nil, errs.EmptyTaskTypeError
 	}
 
