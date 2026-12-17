@@ -64,8 +64,8 @@ func TestPoolUnknownHandler(t *testing.T) {
 	startTestPool(t, q, NewRegistry(), 1)
 
 	stored := waitForTaskStatus(t, q, id, task.FailedStatus)
-	if stored.Error != ErrHandlerDoesntExist.Error() {
-		t.Errorf("task error = %q, want %q", stored.Error, ErrHandlerDoesntExist)
+	if stored.Error != ErrHandlerNotFound.Error() {
+		t.Errorf("task error = %q, want %q", stored.Error, ErrHandlerNotFound)
 	}
 }
 

@@ -21,7 +21,7 @@ func NewRegistry() *Registry {
 
 func (r *Registry) Register(taskType string, handler Handler) error {
 	if _, ok := r.handlers[taskType]; ok {
-		return ErrHandlerAlreadyExist
+		return ErrHandlerAlreadyExists
 	}
 
 	if task.IsTaskTypeEmpty(taskType) {
@@ -39,7 +39,7 @@ func (r *Registry) Register(taskType string, handler Handler) error {
 
 func (r *Registry) Get(taskType string) (Handler, error) {
 	if handler, ok := r.handlers[taskType]; !ok {
-		return nil, ErrHandlerDoesntExist
+		return nil, ErrHandlerNotFound
 	} else {
 		return handler, nil
 	}

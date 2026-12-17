@@ -83,7 +83,7 @@ func (p *Pool) worker(ctx context.Context, id int) {
 
 			if err != nil {
 
-				if errors.Is(err, ErrHandlerDoesntExist) {
+				if errors.Is(err, ErrHandlerNotFound) {
 
 					if setStatusErr := p.queue.Fail(task.ID, err.Error()); setStatusErr != nil {
 						log.Printf("error in changing task status to fail: %v", setStatusErr)

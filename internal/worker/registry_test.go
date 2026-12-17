@@ -24,7 +24,7 @@ func TestRegister(t *testing.T) {
 		{name: "Empty task type", handler: handler, wantErr: task.ErrEmptyTaskType},
 		{name: "Whitespace-only task type", taskType: " \t\n", handler: handler, wantErr: task.ErrEmptyTaskType},
 		{name: "Nil handler", taskType: "sendEmail", wantErr: ErrNilHandler},
-		{name: "Duplicate task type", taskType: "sendEmail", handler: replacement, preRegister: true, wantErr: ErrHandlerAlreadyExist},
+		{name: "Duplicate task type", taskType: "sendEmail", handler: replacement, preRegister: true, wantErr: ErrHandlerAlreadyExists},
 	}
 
 	for _, tt := range tests {
@@ -41,8 +41,8 @@ func TestRegister(t *testing.T) {
 			}
 
 			if tt.wantErr != nil && !tt.preRegister {
-				if _, err := registry.Get(tt.taskType); !errors.Is(err, ErrHandlerDoesntExist) {
-					t.Fatalf("Get(%q) error = %v, want %v", tt.taskType, err, ErrHandlerDoesntExist)
+				if _, err := registry.Get(tt.taskType); !errors.Is(err, ErrHandlerNotFound) {
+					t.Fatalf("Get(%q) error = %v, want %v", tt.taskType, err, ErrHandlerNotFound)
 				}
 				return
 			}
@@ -91,7 +91,7 @@ func TestRegisterGet(t *testing.T) {
 	}
 
 	handler, err := registry.Get("unknown")
-	if handler != nil || !errors.Is(err, ErrHandlerDoesntExist) {
-		t.Errorf("Get(%q): want a nil handler and %v, got error %v", "unknown", ErrHandlerDoesntExist, err)
+	if handler != nil || !errors.Is(err, ErrHandlerNotFound) {
+		t.Errorf("Get(%q): want a nil handler and %v, got error %v", "unknown", ErrHandlerNotFound, err)
 	}
 }
