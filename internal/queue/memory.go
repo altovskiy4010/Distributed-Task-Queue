@@ -9,8 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
-
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
@@ -26,11 +24,11 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 	}
 
 	if task.IsTaskTypeEmpty(taskType) {
-		return nil, errs.EmptyTaskTypeError
+		return nil, task.ErrEmptyTaskType
 	}
 
 	if !json.Valid(payload) {
-		return nil, errs.InvalidPayloadJSONError
+		return nil, task.ErrInvalidPayload
 	}
 
 	taskID := taskUUID.String()
@@ -55,7 +53,7 @@ func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task
 	return newTask.CloneTask(), nil
 }
 
-func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
+func (q *InMemoryQueue) Dequeue() (*task.Task, bool, error) {
 	var currentTask *task.Task
 
 	q.mu.Lock()
@@ -70,7 +68,7 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 	}
 
 	if currentTask == nil {
-		return nil, errs.EmptyQueueError
+		return nil, false, nil
 	}
 
 	currentTask.Status = task.RunningStatus
@@ -79,7 +77,7 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, error) {
 
 	currentTask.StartedAt = &currentTime
 
-	return currentTask.CloneTask(), nil
+	return currentTask.CloneTask(), true, nil
 }
 
 func (q *InMemoryQueue) Complete(taskID string) error {
@@ -93,7 +91,7 @@ func (q *InMemoryQueue) Complete(taskID string) error {
 	}
 
 	if taskToComplete.Status != task.RunningStatus {
-		return fmt.Errorf("can't complete task that isn't running: %w", errs.InvalidStateTransitionError)
+		return fmt.Errorf("can't complete task that isn't running: %w", ErrInvalidStateTransition)
 	}
 
 	taskToComplete.Status = task.CompletedStatus
@@ -127,7 +125,7 @@ func (q *InMemoryQueue) getPointerByIDLocked(taskID string) (*task.Task, error) 
 		}
 	}
 
-	return nil, errs.InvalidTaskIDError
+	return nil, task.ErrTaskNotFound
 }
 
 func (q *InMemoryQueue) Fail(taskID, errorDescription string) error {
@@ -141,7 +139,7 @@ func (q *InMemoryQueue) Fail(taskID, errorDescription string) error {
 	}
 
 	if taskToFail.Status != task.RunningStatus {
-		return fmt.Errorf("can't fail task that isn't running: %w", errs.InvalidStateTransitionError)
+		return fmt.Errorf("can't fail task that isn't running: %w", ErrInvalidStateTransition)
 	}
 
 	taskToFail.Status = task.FailedStatus

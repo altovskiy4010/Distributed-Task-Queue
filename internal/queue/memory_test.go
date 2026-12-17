@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	errs "github.com/altovskiy4010/Distributed-Task-Queue/internal/errors"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
@@ -18,9 +17,9 @@ func TestEnqueue(t *testing.T) {
 		payload  json.RawMessage
 		wantErr  error
 	}{
-		{name: "Empty task name", taskType: "", payload: []byte(`{"name":"Vasya"}`), wantErr: errs.EmptyTaskTypeError},
-		{name: "Task name that only contains spaces", taskType: "      ", payload: []byte(`{"name":"Vasya"}`), wantErr: errs.EmptyTaskTypeError},
-		{name: "Invalid json payload", taskType: "process image", payload: []byte(`{"name":"img.png`), wantErr: errs.InvalidPayloadJSONError},
+		{name: "Empty task name", taskType: "", payload: []byte(`{"name":"Vasya"}`), wantErr: task.ErrEmptyTaskType},
+		{name: "Task name that only contains spaces", taskType: "      ", payload: []byte(`{"name":"Vasya"}`), wantErr: task.ErrEmptyTaskType},
+		{name: "Invalid json payload", taskType: "process image", payload: []byte(`{"name":"img.png`), wantErr: task.ErrInvalidPayload},
 		{name: "Valid data", taskType: "process image", payload: []byte(`{"width": 1280, "height": 720}`), wantErr: nil},
 	}
 
@@ -92,17 +91,17 @@ func TestDequeue(t *testing.T) {
 				queue.tasks = []*task.Task{{ID: "only", Status: tt.status}}
 			}
 			if tt.status == task.PendingStatus {
-				got, err := queue.Dequeue()
-				if err != nil {
-					t.Fatal(err)
+				got, found, err := queue.Dequeue()
+				if err != nil || !found || got == nil {
+					t.Fatalf("Dequeue() = (%+v, %t, %v), want a task, true, nil", got, found, err)
 				}
 				if got.ID != "only" || got.Status != task.RunningStatus || got.StartedAt == nil {
 					t.Fatalf("unexpected dequeued task: %+v", got)
 				}
 			}
 
-			if _, err := queue.Dequeue(); !errors.Is(err, errs.EmptyQueueError) {
-				t.Errorf("Dequeue() error = %v, want %v", err, errs.EmptyQueueError)
+			if got, found, err := queue.Dequeue(); got != nil || found || err != nil {
+				t.Errorf("Dequeue() = (%+v, %t, %v), want (nil, false, nil)", got, found, err)
 			}
 		})
 	}
@@ -120,9 +119,9 @@ func TestDequeueFIFO(t *testing.T) {
 	}
 
 	for i, wantID := range ids {
-		got, err := queue.Dequeue()
-		if err != nil {
-			t.Fatal(err)
+		got, found, err := queue.Dequeue()
+		if err != nil || !found || got == nil {
+			t.Fatalf("Dequeue() #%d = (%+v, %t, %v), want a task, true, nil", i+1, got, found, err)
 		}
 		if got.ID != wantID {
 			t.Errorf("Dequeue() #%d returned ID %q, want %q", i+1, got.ID, wantID)
@@ -136,8 +135,8 @@ func TestComplete(t *testing.T) {
 	if err := queue.Complete("running"); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Complete("running"); !errors.Is(err, errs.InvalidStateTransitionError) {
-		t.Errorf("second Complete() error = %v, want %v", err, errs.InvalidStateTransitionError)
+	if err := queue.Complete("running"); !errors.Is(err, ErrInvalidStateTransition) {
+		t.Errorf("second Complete() error = %v, want %v", err, ErrInvalidStateTransition)
 	}
 
 	stored, err := queue.GetByID("running")
@@ -153,8 +152,8 @@ func TestGetByID(t *testing.T) {
 	queue := InMemoryQueue{tasks: []*task.Task{{ID: "existing", Type: "report", Payload: json.RawMessage(`{}`)}}}
 
 	t.Run("missing ID", func(t *testing.T) {
-		if _, err := queue.GetByID("missing"); !errors.Is(err, errs.InvalidTaskIDError) {
-			t.Errorf("GetByID() error = %v, want %v", err, errs.InvalidTaskIDError)
+		if _, err := queue.GetByID("missing"); !errors.Is(err, task.ErrTaskNotFound) {
+			t.Errorf("GetByID() error = %v, want %v", err, task.ErrTaskNotFound)
 		}
 	})
 
@@ -183,7 +182,7 @@ func TestFail(t *testing.T) {
 		wantErr error
 	}{
 		{name: "running task", status: task.RunningStatus},
-		{name: "pending task", status: task.PendingStatus, wantErr: errs.InvalidStateTransitionError},
+		{name: "pending task", status: task.PendingStatus, wantErr: ErrInvalidStateTransition},
 	}
 
 	for _, tt := range tests {
@@ -236,9 +235,9 @@ func TestConcurrentDequeue(t *testing.T) {
 	for range workersCount {
 		wg.Go(func() {
 			for range tasksPerWorker {
-				currentTask, err := q.Dequeue()
-				if err != nil {
-					t.Error(err)
+				currentTask, found, err := q.Dequeue()
+				if err != nil || !found || currentTask == nil {
+					t.Errorf("Dequeue() = (%+v, %t, %v), want a task, true, nil", currentTask, found, err)
 					return
 				}
 				dequeuedIDs <- currentTask.ID
@@ -318,9 +317,10 @@ func TestConcurrentEnqueue(t *testing.T) {
 	}
 
 	for i := 0; i < totalTasksAmount; i++ {
-		currentTask, err := q.Dequeue()
-		if err != nil {
-			t.Fatalf("Dequeue() after %d of %d tasks: %v", i, totalTasksAmount, err)
+		currentTask, found, err := q.Dequeue()
+		if err != nil || !found || currentTask == nil {
+			t.Fatalf("Dequeue() #%d of %d = (%+v, %t, %v), want a task, true, nil",
+				i+1, totalTasksAmount, currentTask, found, err)
 		}
 
 		if _, exists := enqueuedIDs[currentTask.ID]; !exists {
@@ -362,9 +362,9 @@ func TestConcurrentReadWrite(t *testing.T) {
 
 	wg.Go(func() {
 		<-start
-		running, err := q.Dequeue()
-		if err != nil {
-			t.Errorf("Dequeue(): %v", err)
+		running, found, err := q.Dequeue()
+		if err != nil || !found || running == nil {
+			t.Errorf("Dequeue() = (%+v, %t, %v), want a task, true, nil", running, found, err)
 			return
 		}
 		if err := q.Complete(running.ID); err != nil {
