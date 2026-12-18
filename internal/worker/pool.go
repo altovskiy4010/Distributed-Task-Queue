@@ -20,6 +20,7 @@ func NewPool(q Queue, registry *Registry, workersCount int, pollInterval time.Du
 		return nil, errors.New("pool: queue can not be nil")
 	}
 
+	// todo: add better validation, bcs now it will not work for interface with nil dynamic value
 	if registry == nil {
 		return nil, errors.New("pool: registry can not be nil")
 	}
