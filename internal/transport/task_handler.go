@@ -63,15 +63,7 @@ func (h *TaskHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, TaskResponse{
-		ID:         task.ID,
-		Type:       task.Type,
-		Payload:    task.Payload,
-		Status:     task.Status,
-		CreatedAt:  task.CreatedAt,
-		StartedAt:  task.StartedAt,
-		FinishedAt: task.FinishedAt,
-	})
+	WriteJSON(w, http.StatusOK, toTaskResponse(task))
 }
 
 func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
@@ -101,13 +93,5 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteJSON(w, http.StatusCreated, TaskResponse{
-		ID:         task.ID,
-		Type:       task.Type,
-		Payload:    task.Payload,
-		Status:     task.Status,
-		CreatedAt:  task.CreatedAt,
-		StartedAt:  task.StartedAt,
-		FinishedAt: task.FinishedAt,
-	})
+	WriteJSON(w, http.StatusCreated, toTaskResponse(task))
 }
