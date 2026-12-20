@@ -90,7 +90,7 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := decoder.Decode(&struct{}{}); err != nil && err != io.EOF {
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		ErrorJSON(w, http.StatusBadRequest, "requested body must contain only one JSON object")
 		return
 	}
