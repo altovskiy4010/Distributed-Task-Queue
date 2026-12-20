@@ -70,3 +70,22 @@ func TestCreateTaskRejectsMultipleJSONObjects(t *testing.T) {
 		t.Errorf("error = %q, want %q", response.Message, want)
 	}
 }
+
+func TestCreateTaskRejectsOversizedTrailingBody(t *testing.T) {
+	router := NewTaskHandler(createTaskStub{create: func(string, json.RawMessage) (*task.Task, error) {
+		t.Fatal("CreateTask called with an oversized request body")
+		return nil, nil
+	}})
+	body := `{"type":"write_message","payload":{}}` + strings.Repeat(" ", 1<<20)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	// Simulate a body whose size is only discovered while reading it.
+	req.ContentLength = -1
+	res := httptest.NewRecorder()
+
+	router.ServeHTTP(res, req)
+
+	if res.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413, body = %s", res.Code, res.Body)
+	}
+}

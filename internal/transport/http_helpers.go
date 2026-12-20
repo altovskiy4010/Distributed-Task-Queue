@@ -60,12 +60,16 @@ func decodeJSON(r *http.Request, dest any) error {
 
 	decoder.DisallowUnknownFields()
 
-	err := decoder.Decode(&dest)
+	err := decoder.Decode(dest)
 	if err != nil {
 		return err
 	}
 
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			return err
+		}
 		return ErrRequestBodyContainsMoreThenOneObject
 	}
 
