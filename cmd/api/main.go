@@ -23,6 +23,8 @@ func main() {
 
 	handler := transport.NewTaskHandler(service)
 
+	router := transport.NewRouter(handler)
+
 	reg := worker.NewRegistry()
 
 	reg.Register("write_message", func(payload json.RawMessage) error {
@@ -41,7 +43,7 @@ func main() {
 
 	go pool.Run(ctx)
 
-	if err := http.ListenAndServe(":8080", handler); err != nil {
+	if err := http.ListenAndServe(":8080", router); err != nil {
 		panic(err)
 	}
 
