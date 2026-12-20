@@ -1,0 +1,23 @@
+package transport
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
+)
+
+type CreateTaskRequest struct {
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type TaskResponse struct {
+	ID         string
+	Type       string          `json:"type"`
+	Payload    json.RawMessage `json:"payload"`
+	Status     task.TaskStatus `json:"status"`
+	CreatedAt  time.Time       `json:"created_at"`
+	StartedAt  *time.Time      `json:"started_at"`
+	FinishedAt *time.Time      `json:"finished_at"`
+}
