@@ -9,9 +9,8 @@ import (
 	"time"
 
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
-	"github.com/altovskiy4010/Distributed-Task-Queue/internal/transport/middleware"
-	chi_middleware "github.com/go-chi/chi/middleware"
 	"github.com/go-chi/chi/v5"
+	chi_middleware "github.com/go-chi/chi/v5/middleware"
 )
 
 type TaskService interface {
@@ -37,7 +36,7 @@ func NewTaskHandler(s TaskService) *chi.Mux {
 		chi_middleware.Logger,
 		chi_middleware.Recoverer,
 		chi_middleware.Timeout(3*time.Second),
-		middleware.LimitRequestSize(1<<20),
+		chi_middleware.RequestSize(1<<20),
 		chi_middleware.Heartbeat("/ping"),
 	)
 
