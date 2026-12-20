@@ -22,3 +22,16 @@ type TaskResponse struct {
 	FinishedAt *time.Time      `json:"finished_at"`
 	Error      string          `json:"error"`
 }
+
+func toTaskResponse(task *task.Task) TaskResponse {
+	return TaskResponse{
+		ID:         task.ID,
+		Type:       task.Type,
+		Payload:    task.Payload,
+		Status:     task.Status,
+		CreatedAt:  task.CreatedAt,
+		StartedAt:  task.StartedAt,
+		FinishedAt: task.FinishedAt,
+		Error:      task.Error,
+	}
+}
