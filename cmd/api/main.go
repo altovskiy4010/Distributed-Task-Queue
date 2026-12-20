@@ -39,7 +39,9 @@ func main() {
 
 	defer cancel()
 
-	go http.ListenAndServe(":8080", handler)
+	if err := http.ListenAndServe(":8080", handler); err != nil {
+		panic(err)
+	}
 
-	pool.Run(ctx)
+	go pool.Run(ctx)
 }
