@@ -13,11 +13,12 @@ type CreateTaskRequest struct {
 }
 
 type TaskResponse struct {
-	ID         string
+	ID         string          `json:"id"`
 	Type       string          `json:"type"`
 	Payload    json.RawMessage `json:"payload"`
 	Status     task.TaskStatus `json:"status"`
 	CreatedAt  time.Time       `json:"created_at"`
 	StartedAt  *time.Time      `json:"started_at"`
 	FinishedAt *time.Time      `json:"finished_at"`
+	Error      string          `json:"error"`
 }
