@@ -3,7 +3,6 @@ package transport
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -87,7 +86,7 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		ErrorJSON(w, HTTPStatusFromError(err), fmt.Errorf("invalid json: %w", err).Error())
+		ErrorJSON(w, http.StatusBadRequest, "can't decode invalid json")
 		return
 	}
 
@@ -102,7 +101,7 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, TaskResponse{
+	WriteJSON(w, http.StatusCreated, TaskResponse{
 		ID:         task.ID,
 		Type:       task.Type,
 		Payload:    task.Payload,
