@@ -2,8 +2,6 @@ package transport
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"time"
 
@@ -68,22 +66,9 @@ func (h *TaskHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 
 func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	var TaskDTO CreateTaskRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
 
-	if err := decoder.Decode(&TaskDTO); err != nil {
-		var MaxBytesError *http.MaxBytesError
-		if errors.As(err, &MaxBytesError) {
-			ErrorJSON(w, http.StatusRequestEntityTooLarge, "request entity is too large")
-			return
-		}
-
-		ErrorJSON(w, http.StatusBadRequest, "can't decode invalid json")
-		return
-	}
-
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		ErrorJSON(w, http.StatusBadRequest, "requested body must contain only one JSON object")
+	if err := decodeJSON(r, &TaskDTO); err != nil {
+		writeDecodeError(w, err)
 		return
 	}
 
