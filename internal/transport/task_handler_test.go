@@ -1,0 +1,72 @@
+package transport
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
+)
+
+type createTaskStub struct {
+	TaskService
+	create func(string, json.RawMessage) (*task.Task, error)
+}
+
+func (s createTaskStub) CreateTask(taskType string, payload json.RawMessage) (*task.Task, error) {
+	return s.create(taskType, payload)
+}
+
+func TestCreateTaskReturnsCreatedTask(t *testing.T) {
+	const payload = `{"message":"hello"}`
+	router := NewTaskHandler(createTaskStub{create: func(taskType string, body json.RawMessage) (*task.Task, error) {
+		if taskType != "write_message" || string(body) != payload {
+			t.Fatalf("CreateTask received type %q and payload %s", taskType, body)
+		}
+		return &task.Task{ID: "task-1", Type: taskType, Payload: body, Status: task.PendingStatus}, nil
+	}})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"write_message","payload":`+payload+`}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+
+	router.ServeHTTP(res, req)
+
+	if res.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201, body = %s", res.Code, res.Body)
+	}
+	if got := res.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", got)
+	}
+	var response TaskResponse
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if response.ID != "task-1" || response.Type != "write_message" || response.Status != task.PendingStatus || string(response.Payload) != payload {
+		t.Fatalf("unexpected task response: %s", res.Body)
+	}
+}
+
+func TestCreateTaskRejectsMultipleJSONObjects(t *testing.T) {
+	router := NewTaskHandler(createTaskStub{create: func(string, json.RawMessage) (*task.Task, error) {
+		t.Fatal("CreateTask called with an invalid request body")
+		return nil, nil
+	}})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"write_message","payload":{}} {}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+
+	router.ServeHTTP(res, req)
+
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400, body = %s", res.Code, res.Body)
+	}
+	var response HTTPError
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if want := "requested body must contain only one JSON object"; response.Message != want {
+		t.Errorf("error = %q, want %q", response.Message, want)
+	}
+}
