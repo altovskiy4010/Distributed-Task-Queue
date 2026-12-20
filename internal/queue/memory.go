@@ -3,6 +3,7 @@ package queue
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -20,7 +21,7 @@ type InMemoryQueue struct {
 func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task.Task, error) {
 	taskUUID, err := uuid.NewV7()
 	if err != nil {
-		return nil, err
+		return nil, errors.New("unable to give an id for task")
 	}
 
 	if task.IsTaskTypeEmpty(taskType) {
