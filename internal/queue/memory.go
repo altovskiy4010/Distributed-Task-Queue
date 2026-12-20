@@ -20,7 +20,7 @@ type InMemoryQueue struct {
 func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task.Task, error) {
 	taskUUID, err := uuid.NewV7()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("unable to give an id for task: %w\n", err)
 	}
 
 	if task.IsTaskTypeEmpty(taskType) {
