@@ -57,7 +57,7 @@ func (h *TaskHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 
 	task, err := h.service.GetTask(idStr)
 	if err != nil {
-		ErrorJSON(w, HTTPStatusFromError(err), err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -74,7 +74,7 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 
 	task, err := h.service.CreateTask(TaskDTO.Type, TaskDTO.Payload)
 	if err != nil {
-		ErrorJSON(w, HTTPStatusFromError(err), err.Error())
+		writeServiceError(w, err)
 		return
 	}
 

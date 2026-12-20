@@ -21,6 +21,23 @@ func HTTPStatusFromError(err error) int {
 	}
 }
 
+func writeServiceError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, task.ErrTaskNotFound):
+		ErrorJSON(w, http.StatusNotFound, "task not found")
+
+	case errors.Is(err, task.ErrEmptyTaskType):
+		ErrorJSON(w, http.StatusBadRequest, "task type is required")
+
+	case errors.Is(err, task.ErrInvalidPayload):
+		ErrorJSON(w, http.StatusBadRequest, "invalid payload")
+
+	default:
+		log.Printf("internal error: %v", err)
+		ErrorJSON(w, http.StatusInternalServerError, "internal server error")
+	}
+}
+
 func WriteJSON(w http.ResponseWriter, code int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
