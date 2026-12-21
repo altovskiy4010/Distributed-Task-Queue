@@ -81,6 +81,7 @@ func run() error {
 	select {
 	case <-signalCtx.Done():
 		log.Println("Shutdown signal received")
+		stop()
 	case err := <-serverErr:
 		return err
 	}
