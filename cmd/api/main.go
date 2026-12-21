@@ -18,6 +18,12 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatalf("HTTP server error occured: %v\n", err)
+	}
+}
+
+func run() error {
 	// Handle Sigint and Sigterm for graceful shutdown
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -49,6 +55,7 @@ func main() {
 
 	// Set up graceful shutdown for worker pool
 	workerCtx, workerCancel := context.WithCancel(context.Background())
+	defer workerCancel()
 
 	workersDone := make(chan struct{})
 
@@ -75,7 +82,7 @@ func main() {
 	case <-signalCtx.Done():
 		log.Println("Shutdown signal received")
 	case err := <-serverErr:
-		log.Printf("HTTP server error occured: %v\n", err)
+		return err
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -94,4 +101,6 @@ func main() {
 	case <-shutdownCtx.Done():
 		log.Println("Shutdown timeout exceeded")
 	}
+
+	return nil
 }
