@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/queue"
@@ -14,6 +18,12 @@ import (
 )
 
 func main() {
+	// Handle Sigint and Sigterm for graceful shutdown
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
+	defer stop()
+
+	// Set up handler, router and worker pool
 	queue := &queue.InMemoryQueue{}
 
 	service, err := services.NewTaskService(queue)
@@ -37,14 +47,51 @@ func main() {
 		panic(err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	// Set up graceful shutdown for worker pool
+	workerCtx, workerCancel := context.WithCancel(context.Background())
 
-	defer cancel()
+	workersDone := make(chan struct{})
 
-	go pool.Run(ctx)
+	go func() {
+		defer close(workersDone)
 
-	if err := http.ListenAndServe(":8080", router); err != nil {
-		panic(err)
+		pool.Run(workerCtx)
+	}()
+
+	// Start HTTP server
+	server := &http.Server{
+		Addr:    ":8080",
+		Handler: router,
 	}
 
+	serverErr := make(chan error, 1)
+
+	go func() {
+		serverErr <- server.ListenAndServe()
+	}()
+
+	// Graceful shutdown
+	select {
+	case <-signalCtx.Done():
+		log.Println("Shutdown signal received")
+	case err := <-serverErr:
+		log.Printf("HTTP server error occured: %v\n", err)
+	}
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+
+	defer shutdownCancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Error occured when shutdown the server: %v\n", err)
+	}
+
+	workerCancel()
+
+	select {
+	case <-workersDone:
+		log.Println("All workers stopped")
+	case <-shutdownCtx.Done():
+		log.Println("Shutdown timeout exceeded")
+	}
 }
