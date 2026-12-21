@@ -92,6 +92,7 @@ func run() error {
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Printf("Error occured when shutdown the server: %v\n", err)
+		server.Close()
 	}
 
 	workerCancel()
