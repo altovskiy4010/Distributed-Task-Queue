@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/altovskiy4010/Distributed-Task-Queue/internal/database"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/queue"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/services"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/transport"
@@ -28,6 +29,25 @@ func run() error {
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
 	defer stop()
+
+	// Get env variables
+	dns := os.Getenv("DB_URL")
+
+	// Set up database
+	databaseCtx, dbCancel := context.WithTimeout(signalCtx, 3*time.Second)
+	defer dbCancel()
+
+	pgPool, err := database.NewPostgresPool(databaseCtx, dns, nil, nil)
+	if err != nil {
+		return err
+	}
+
+	defer pgPool.Close()
+
+	pingErr := pgPool.Ping(databaseCtx)
+	if pingErr != nil {
+		return pingErr
+	}
 
 	// Set up handler, router and worker pool
 	queue := &queue.InMemoryQueue{}
