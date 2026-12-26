@@ -34,7 +34,7 @@ func run() error {
 	dns := os.Getenv("DB_URL")
 
 	// Set up database
-	databaseCtx, dbCancel := context.WithCancel(context.Background())
+	databaseCtx, dbCancel := context.WithTimeout(signalCtx, 3*time.Second)
 	defer dbCancel()
 
 	pgPool, err := database.NewPostgresPool(databaseCtx, dns, nil, nil)
@@ -42,39 +42,12 @@ func run() error {
 		return err
 	}
 
-	dbTimeout, TimeoutCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer TimeoutCancel()
+	defer pgPool.Close()
 
-	pingErr := pgPool.Ping(dbTimeout)
+	pingErr := pgPool.Ping(databaseCtx)
 	if pingErr != nil {
 		return pingErr
 	}
-
-	fmt.Println("Ping successful")
-
-	rows, err := pgPool.Query(databaseCtx, "SELECT id, status FROM tasks;")
-	if err != nil {
-		return err
-	}
-
-	defer rows.Close()
-
-	for rows.Next() {
-		var id string
-		var status string
-
-		if err := rows.Scan(&id, &status); err != nil {
-			return err
-		}
-
-		fmt.Printf("id: %s, status: %s\n", id, status)
-	}
-
-	if rows.Err() != nil {
-		return err
-	}
-
-	return nil
 
 	// Set up handler, router and worker pool
 	queue := &queue.InMemoryQueue{}
