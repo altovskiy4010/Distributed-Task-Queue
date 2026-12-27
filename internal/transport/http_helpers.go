@@ -12,7 +12,11 @@ import (
 
 func HTTPStatusFromError(err error) int {
 	switch {
-	case errors.Is(err, task.ErrEmptyTaskType), errors.Is(err, task.ErrInvalidPayload), errors.Is(err, ErrInvalidIdParam):
+	case
+		errors.Is(err, task.ErrEmptyTaskType),
+		errors.Is(err, task.ErrInvalidPayload),
+		errors.Is(err, ErrInvalidIdParam),
+		errors.Is(err, task.ErrInvalidTaskUUID):
 		return http.StatusBadRequest
 	case errors.Is(err, task.ErrTaskNotFound):
 		return http.StatusNotFound

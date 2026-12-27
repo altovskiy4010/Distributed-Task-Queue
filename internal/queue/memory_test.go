@@ -26,7 +26,7 @@ func TestEnqueue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			queue := InMemoryQueue{}
-			currentTask, err := queue.Enqueue(tt.taskType, tt.payload)
+			currentTask, err := queue.Enqueue(t.Context(), tt.taskType, tt.payload)
 
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("unexpected error, wanted: %v, got: %v", tt.wantErr, err)
@@ -36,7 +36,7 @@ func TestEnqueue(t *testing.T) {
 				return
 			}
 
-			taskByID, err := queue.GetByID(currentTask.ID)
+			taskByID, err := queue.GetByID(t.Context(), currentTask.ID)
 
 			if err != nil {
 				t.Fatal(err)
@@ -58,13 +58,13 @@ func TestEnqueueCopiesPayload(t *testing.T) {
 	const original = `{"width":1280}`
 	payload := json.RawMessage(original)
 
-	enqueued, err := queue.Enqueue("process image", payload)
+	enqueued, err := queue.Enqueue(t.Context(), "process image", payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 	payload[0] = '['
 
-	stored, err := queue.GetByID(enqueued.ID)
+	stored, err := queue.GetByID(t.Context(), enqueued.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestDequeueFIFO(t *testing.T) {
 	queue := InMemoryQueue{}
 	var ids []string
 	for _, taskType := range []string{"first", "second", "third"} {
-		enqueued, err := queue.Enqueue(taskType, json.RawMessage(`{}`))
+		enqueued, err := queue.Enqueue(t.Context(), taskType, json.RawMessage(`{}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,14 +132,14 @@ func TestDequeueFIFO(t *testing.T) {
 func TestComplete(t *testing.T) {
 	queue := InMemoryQueue{tasks: []*task.Task{{ID: "running", Status: task.RunningStatus}}}
 
-	if err := queue.Complete("running"); err != nil {
+	if err := queue.Complete(t.Context(), "running"); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Complete("running"); !errors.Is(err, ErrInvalidStateTransition) {
+	if err := queue.Complete(t.Context(), "running"); !errors.Is(err, ErrInvalidStateTransition) {
 		t.Errorf("second Complete() error = %v, want %v", err, ErrInvalidStateTransition)
 	}
 
-	stored, err := queue.GetByID("running")
+	stored, err := queue.GetByID(t.Context(), "running")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,20 +152,20 @@ func TestGetByID(t *testing.T) {
 	queue := InMemoryQueue{tasks: []*task.Task{{ID: "existing", Type: "report", Payload: json.RawMessage(`{}`)}}}
 
 	t.Run("missing ID", func(t *testing.T) {
-		if _, err := queue.GetByID("missing"); !errors.Is(err, task.ErrTaskNotFound) {
+		if _, err := queue.GetByID(t.Context(), "missing"); !errors.Is(err, task.ErrTaskNotFound) {
 			t.Errorf("GetByID() error = %v, want %v", err, task.ErrTaskNotFound)
 		}
 	})
 
 	t.Run("returned task is a copy", func(t *testing.T) {
-		got, err := queue.GetByID("existing")
+		got, err := queue.GetByID(t.Context(), "existing")
 		if err != nil {
 			t.Fatal(err)
 		}
 		got.Type = "changed"
 		got.Payload[0] = '['
 
-		stored, err := queue.GetByID("existing")
+		stored, err := queue.GetByID(t.Context(), "existing")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,10 +190,10 @@ func TestFail(t *testing.T) {
 			queue := InMemoryQueue{tasks: []*task.Task{{ID: "task", Status: tt.status}}}
 			const description = "worker failed"
 
-			if err := queue.Fail("task", description); !errors.Is(err, tt.wantErr) {
+			if err := queue.Fail(t.Context(), "task", description); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Fail() error = %v, want %v", err, tt.wantErr)
 			}
-			stored, err := queue.GetByID("task")
+			stored, err := queue.GetByID(t.Context(), "task")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +222,7 @@ func TestConcurrentDequeue(t *testing.T) {
 	enqueuedIDs := make(map[string]struct{}, tasksCount)
 
 	for i := 0; i < tasksCount; i++ {
-		enqueued, err := q.Enqueue(fmt.Sprintf("task type: %d", i+1), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, i+1)))
+		enqueued, err := q.Enqueue(t.Context(), fmt.Sprintf("task type: %d", i+1), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, i+1)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +242,7 @@ func TestConcurrentDequeue(t *testing.T) {
 				}
 				dequeuedIDs <- currentTask.ID
 
-				if err = q.Complete(currentTask.ID); err != nil {
+				if err = q.Complete(t.Context(), currentTask.ID); err != nil {
 					t.Error(err)
 					return
 				}
@@ -291,7 +291,7 @@ func TestConcurrentEnqueue(t *testing.T) {
 	for i := 0; i < workersCount; i++ {
 		wg.Go(func() {
 			for j := 0; j < tasksForOneWorker; j++ {
-				currentTask, err := q.Enqueue(fmt.Sprintf("%d", j*100+i), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, j*100+i)))
+				currentTask, err := q.Enqueue(t.Context(), fmt.Sprintf("%d", j*100+i), json.RawMessage(fmt.Sprintf(`{"payload": %d}`, j*100+i)))
 				if err != nil {
 					t.Error(err)
 					return
@@ -336,7 +336,7 @@ func TestConcurrentReadWrite(t *testing.T) {
 	const payload = `{"page":1}`
 	const attempts = 100
 
-	initial, err := q.Enqueue(taskType, json.RawMessage(payload))
+	initial, err := q.Enqueue(t.Context(), taskType, json.RawMessage(payload))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestConcurrentReadWrite(t *testing.T) {
 		wg.Go(func() {
 			<-start
 			for range attempts {
-				stored, err := q.GetByID(initial.ID)
+				stored, err := q.GetByID(t.Context(), initial.ID)
 				if err != nil {
 					t.Errorf("GetByID(): %v", err)
 					return
@@ -367,13 +367,13 @@ func TestConcurrentReadWrite(t *testing.T) {
 			t.Errorf("Dequeue() = (%+v, %t, %v), want a task, true, nil", running, found, err)
 			return
 		}
-		if err := q.Complete(running.ID); err != nil {
+		if err := q.Complete(t.Context(), running.ID); err != nil {
 			t.Errorf("Complete(): %v", err)
 			return
 		}
 
 		for range attempts {
-			if _, err := q.Enqueue("email", json.RawMessage(`{"to":"anna@example.com"}`)); err != nil {
+			if _, err := q.Enqueue(t.Context(), "email", json.RawMessage(`{"to":"anna@example.com"}`)); err != nil {
 				t.Errorf("Enqueue(): %v", err)
 				return
 			}
@@ -383,7 +383,7 @@ func TestConcurrentReadWrite(t *testing.T) {
 	close(start)
 	wg.Wait()
 
-	stored, err := q.GetByID(initial.ID)
+	stored, err := q.GetByID(t.Context(), initial.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
