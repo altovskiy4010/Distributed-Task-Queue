@@ -68,7 +68,32 @@ func (q *PostgresQueue) GetByID(ctx context.Context, taskID string) (*task.Task,
 	return q.scanTask(q.db.QueryRow(ctx, queryStr, taskID))
 }
 
-func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error
+func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error {
+	if err := uuid.Validate(taskID); err != nil {
+		return task.ErrInvalidTaskUUID
+	}
+
+	queryStr := `
+		UPDATE tasks
+		SET status = 'completed',
+		finished_at = NOW()
+		WHERE id = $1
+		and status = 'running'
+		`
+
+	tag, err := q.db.Exec(ctx, queryStr, taskID)
+
+	if err != nil {
+		return fmt.Errorf("error occurred while changing task status to 'complete': %w", err)
+	}
+
+	if tag.RowsAffected() == 0 {
+		return task.ErrTaskNotFound
+	}
+
+	return nil
+}
+
 func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription string) error
 
 func (q *PostgresQueue) scanTask(row pgx.Row) (*task.Task, error) {
