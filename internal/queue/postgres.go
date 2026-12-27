@@ -84,7 +84,7 @@ func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error {
 	tag, err := q.db.Exec(ctx, queryStr, taskID)
 
 	if err != nil {
-		return fmt.Errorf("error occurred while changing task status to 'complete': %w", err)
+		return fmt.Errorf("error occurred while changing task status to 'completed': %w", err)
 	}
 
 	if tag.RowsAffected() == 0 {
@@ -94,7 +94,31 @@ func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error {
 	return nil
 }
 
-func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription string) error
+func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription string) error {
+	if err := uuid.Validate(taskID); err != nil {
+		return task.ErrInvalidTaskUUID
+	}
+
+	queryStr := `
+		UPDATE tasks
+		SET status = 'failed',
+		finished_at = NOW()
+		WHERE id = $1
+		and status = 'running'
+		`
+
+	tag, err := q.db.Exec(ctx, queryStr, taskID)
+
+	if err != nil {
+		return fmt.Errorf("error occurred while changing task status to 'failed': %w", err)
+	}
+
+	if tag.RowsAffected() == 0 {
+		return task.ErrTaskNotFound
+	}
+
+	return nil
+}
 
 func (q *PostgresQueue) scanTask(row pgx.Row) (*task.Task, error) {
 	var taskCopy task.Task
