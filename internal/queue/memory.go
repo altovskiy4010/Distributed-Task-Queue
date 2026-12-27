@@ -2,6 +2,7 @@ package queue
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -17,7 +18,7 @@ type InMemoryQueue struct {
 	mu    sync.RWMutex
 }
 
-func (q *InMemoryQueue) Enqueue(taskType string, payload json.RawMessage) (*task.Task, error) {
+func (q *InMemoryQueue) Enqueue(ctx context.Context, taskType string, payload json.RawMessage) (*task.Task, error) {
 	taskUUID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("unable to give an id for task: %w\n", err)
@@ -80,7 +81,7 @@ func (q *InMemoryQueue) Dequeue() (*task.Task, bool, error) {
 	return currentTask.CloneTask(), true, nil
 }
 
-func (q *InMemoryQueue) Complete(taskID string) error {
+func (q *InMemoryQueue) Complete(ctx context.Context, taskID string) error {
 	q.mu.Lock()
 
 	defer q.mu.Unlock()
@@ -103,7 +104,7 @@ func (q *InMemoryQueue) Complete(taskID string) error {
 	return nil
 }
 
-func (q *InMemoryQueue) GetByID(taskID string) (*task.Task, error) {
+func (q *InMemoryQueue) GetByID(ctx context.Context, taskID string) (*task.Task, error) {
 	q.mu.RLock()
 
 	defer q.mu.RUnlock()
@@ -128,7 +129,7 @@ func (q *InMemoryQueue) getPointerByIDLocked(taskID string) (*task.Task, error) 
 	return nil, task.ErrTaskNotFound
 }
 
-func (q *InMemoryQueue) Fail(taskID, errorDescription string) error {
+func (q *InMemoryQueue) Fail(ctx context.Context, taskID, errorDescription string) error {
 	q.mu.Lock()
 
 	defer q.mu.Unlock()

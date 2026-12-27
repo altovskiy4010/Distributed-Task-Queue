@@ -117,7 +117,7 @@ func TestPoolShutdown(t *testing.T) {
 	stop()
 
 	second := enqueuePoolTask(t, q, "sendEmail", `{"email":"boris@example.com"}`)
-	stored, err := q.GetByID(second)
+	stored, err := q.GetByID(t.Context(), second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestPoolNewTasks(t *testing.T) {
 
 func enqueuePoolTask(t *testing.T, q *queue.InMemoryQueue, taskType, payload string) string {
 	t.Helper()
-	enqueued, err := q.Enqueue(taskType, json.RawMessage(payload))
+	enqueued, err := q.Enqueue(t.Context(), taskType, json.RawMessage(payload))
 	if err != nil {
 		t.Fatalf("Enqueue(%q): %v", taskType, err)
 	}
@@ -182,7 +182,7 @@ func waitForTaskStatus(t *testing.T, q *queue.InMemoryQueue, id string, want tas
 	t.Helper()
 	deadline := time.Now().Add(poolTestTimeout)
 	for {
-		stored, err := q.GetByID(id)
+		stored, err := q.GetByID(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,16 +13,16 @@ import (
 
 type createTaskStub struct {
 	TaskService
-	create func(string, json.RawMessage) (*task.Task, error)
+	create func(context.Context, string, json.RawMessage) (*task.Task, error)
 }
 
-func (s createTaskStub) CreateTask(taskType string, payload json.RawMessage) (*task.Task, error) {
-	return s.create(taskType, payload)
+func (s createTaskStub) CreateTask(ctx context.Context, taskType string, payload json.RawMessage) (*task.Task, error) {
+	return s.create(ctx, taskType, payload)
 }
 
 func TestCreateTaskReturnsCreatedTask(t *testing.T) {
 	const payload = `{"message":"hello"}`
-	handler := NewTaskHandler(createTaskStub{create: func(taskType string, body json.RawMessage) (*task.Task, error) {
+	handler := NewTaskHandler(createTaskStub{create: func(_ context.Context, taskType string, body json.RawMessage) (*task.Task, error) {
 		if taskType != "write_message" || string(body) != payload {
 			t.Fatalf("CreateTask received type %q and payload %s", taskType, body)
 		}
@@ -29,7 +30,7 @@ func TestCreateTaskReturnsCreatedTask(t *testing.T) {
 	}})
 	router := NewRouter(handler)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"write_message","payload":`+payload+`}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"write_message","payload":`+payload+`}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -51,13 +52,13 @@ func TestCreateTaskReturnsCreatedTask(t *testing.T) {
 }
 
 func TestCreateTaskRejectsMultipleJSONObjects(t *testing.T) {
-	handler := NewTaskHandler(createTaskStub{create: func(string, json.RawMessage) (*task.Task, error) {
+	handler := NewTaskHandler(createTaskStub{create: func(context.Context, string, json.RawMessage) (*task.Task, error) {
 		t.Fatal("CreateTask called with an invalid request body")
 		return nil, nil
 	}})
 	router := NewRouter(handler)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"write_message","payload":{}} {}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"write_message","payload":{}} {}`))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 
@@ -76,14 +77,14 @@ func TestCreateTaskRejectsMultipleJSONObjects(t *testing.T) {
 }
 
 func TestCreateTaskRejectsOversizedTrailingBody(t *testing.T) {
-	handler := NewTaskHandler(createTaskStub{create: func(string, json.RawMessage) (*task.Task, error) {
+	handler := NewTaskHandler(createTaskStub{create: func(context.Context, string, json.RawMessage) (*task.Task, error) {
 		t.Fatal("CreateTask called with an oversized request body")
 		return nil, nil
 	}})
 	router := NewRouter(handler)
 
 	body := `{"type":"write_message","payload":{}}` + strings.Repeat(" ", 1<<20)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/tasks", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	// Simulate a body whose size is only discovered while reading it.
 	req.ContentLength = -1

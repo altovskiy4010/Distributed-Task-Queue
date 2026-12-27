@@ -86,8 +86,8 @@ func (p *Pool) worker(ctx context.Context, id int) {
 
 				if errors.Is(err, ErrHandlerNotFound) {
 
-					if setStatusErr := p.queue.Fail(task.ID, err.Error()); setStatusErr != nil {
-						log.Printf("error in changing task status to fail: %v", setStatusErr)
+					if setStatusErr := p.saveResult(task.ID, err); setStatusErr != nil {
+						log.Printf("error occurred while changing task status to fail: %v", setStatusErr)
 					}
 
 					continue
@@ -97,19 +97,31 @@ func (p *Pool) worker(ctx context.Context, id int) {
 				return
 			}
 
-			if err := handler(task.Payload); err != nil {
-				setStatusErr := p.queue.Fail(task.ID, err.Error())
+			executionErr := handler(task.Payload)
 
-				if setStatusErr != nil {
-					log.Printf("error in changing task status to fail: %v", setStatusErr)
-				}
-
-				continue
-			}
-
-			if err := p.queue.Complete(task.ID); err != nil {
-				log.Printf("error in changing task status to complete: %v\n", err)
+			if err := p.saveResult(task.ID, executionErr); err != nil {
+				log.Printf("Error occurred while saving result: %v", err)
 			}
 		}
 	}
+}
+
+func (p *Pool) saveResult(taskID string, executionErr error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+
+	defer cancel()
+
+	if executionErr != nil {
+		if err := p.queue.Fail(ctx, taskID, executionErr.Error()); err != nil {
+			return err
+		}
+
+		return nil
+	}
+
+	if err := p.queue.Complete(ctx, taskID); err != nil {
+		return err
+	}
+
+	return nil
 }

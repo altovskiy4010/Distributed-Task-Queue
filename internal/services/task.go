@@ -1,14 +1,15 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 )
 
 type TaskQueue interface {
-	Enqueue(taskType string, payload json.RawMessage) (*task.Task, error)
-	GetByID(taskID string) (*task.Task, error)
+	Enqueue(ctx context.Context, taskType string, payload json.RawMessage) (*task.Task, error)
+	GetByID(ctx context.Context, taskID string) (*task.Task, error)
 }
 
 type TaskService struct {
@@ -22,10 +23,10 @@ func NewTaskService(q TaskQueue) (*TaskService, error) {
 	}, nil
 }
 
-func (s *TaskService) CreateTask(taskType string, payload json.RawMessage) (*task.Task, error) {
-	return s.queue.Enqueue(taskType, payload)
+func (s *TaskService) CreateTask(ctx context.Context, taskType string, payload json.RawMessage) (*task.Task, error) {
+	return s.queue.Enqueue(ctx, taskType, payload)
 }
 
-func (s *TaskService) GetTask(id string) (*task.Task, error) {
-	return s.queue.GetByID(id)
+func (s *TaskService) GetTask(ctx context.Context, id string) (*task.Task, error) {
+	return s.queue.GetByID(ctx, id)
 }

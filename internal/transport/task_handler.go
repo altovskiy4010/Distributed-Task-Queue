@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -9,8 +10,8 @@ import (
 )
 
 type TaskService interface {
-	CreateTask(taskType string, payload json.RawMessage) (*task.Task, error)
-	GetTask(id string) (*task.Task, error)
+	CreateTask(ctx context.Context, taskType string, payload json.RawMessage) (*task.Task, error)
+	GetTask(ctx context.Context, id string) (*task.Task, error)
 }
 
 type TaskHandler struct {
@@ -31,7 +32,9 @@ func (h *TaskHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := h.service.GetTask(idStr)
+	ctx := r.Context()
+
+	task, err := h.service.GetTask(ctx, idStr)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -48,7 +51,9 @@ func (h *TaskHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := h.service.CreateTask(TaskDTO.Type, TaskDTO.Payload)
+	ctx := r.Context()
+
+	task, err := h.service.CreateTask(ctx, TaskDTO.Type, TaskDTO.Payload)
 	if err != nil {
 		writeServiceError(w, err)
 		return
