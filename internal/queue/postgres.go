@@ -46,7 +46,28 @@ func (q *PostgresQueue) Enqueue(ctx context.Context, taskType string, payload js
 		started_at, finished_at, error
 		`
 
-	taskCopy, err := q.scanTask(q.db.QueryRow(ctx, queryStr, taskUUID.String(), taskType, payload))
+	return q.scanTask(q.db.QueryRow(ctx, queryStr, taskUUID.String(), taskType, payload))
+
+}
+
+func (q *PostgresQueue) Dequeue() (*task.Task, bool, error)
+func (q *PostgresQueue) GetByID(ctx context.Context, taskID string) (*task.Task, error)
+func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error
+func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription string) error
+
+func (q *PostgresQueue) scanTask(row pgx.Row) (*task.Task, error) {
+	var taskCopy task.Task
+
+	err := row.Scan(
+		&taskCopy.ID,
+		&taskCopy.Type,
+		&taskCopy.Payload,
+		&taskCopy.Status,
+		&taskCopy.CreatedAt,
+		&taskCopy.StartedAt,
+		&taskCopy.FinishedAt,
+		&taskCopy.Error,
+	)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -56,30 +77,5 @@ func (q *PostgresQueue) Enqueue(ctx context.Context, taskType string, payload js
 		return nil, fmt.Errorf("error occurred while scanning query: %w", err)
 	}
 
-	return taskCopy, nil
-}
-func (q *PostgresQueue) Dequeue() (*task.Task, bool, error)
-func (q *PostgresQueue) GetByID(ctx context.Context, taskID string) (*task.Task, error)
-func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error
-func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription string) error
-
-func (q *PostgresQueue) scanTask(row pgx.Row) (*task.Task, error) {
-	var task task.Task
-
-	err := row.Scan(
-		&task.ID,
-		&task.Type,
-		&task.Payload,
-		&task.Status,
-		&task.CreatedAt,
-		&task.StartedAt,
-		&task.FinishedAt,
-		&task.Error,
-	)
-
-	if err != nil {
-		return &task, err
-	}
-
-	return &task, nil
+	return &taskCopy, nil
 }
