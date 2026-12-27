@@ -88,7 +88,12 @@ func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error {
 	}
 
 	if tag.RowsAffected() == 0 {
-		return task.ErrTaskNotFound
+		_, err := q.GetByID(ctx, taskID)
+		if err != nil && errors.Is(err, pgx.ErrNoRows) {
+			return task.ErrTaskNotFound
+		}
+
+		return ErrInvalidStateTransition
 	}
 
 	return nil
@@ -115,7 +120,12 @@ func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription strin
 	}
 
 	if tag.RowsAffected() == 0 {
-		return task.ErrTaskNotFound
+		_, err := q.GetByID(ctx, taskID)
+		if err != nil && errors.Is(err, pgx.ErrNoRows) {
+			return task.ErrTaskNotFound
+		}
+
+		return ErrInvalidStateTransition
 	}
 
 	return nil
