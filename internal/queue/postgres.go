@@ -50,7 +50,7 @@ func (q *PostgresQueue) Enqueue(ctx context.Context, taskType string, payload js
 
 }
 
-func (q *PostgresQueue) Dequeue() (*task.Task, bool, error)
+// func (q *PostgresQueue) Dequeue() (*task.Task, bool, error)
 
 func (q *PostgresQueue) GetByID(ctx context.Context, taskID string) (*task.Task, error) {
 	if err := uuid.Validate(taskID); err != nil {
@@ -102,12 +102,13 @@ func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription strin
 	queryStr := `
 		UPDATE tasks
 		SET status = 'failed',
-		finished_at = NOW()
-		WHERE id = $1
+		finished_at = NOW(),
+		error = $1
+		WHERE id = $2
 		and status = 'running'
 		`
 
-	tag, err := q.db.Exec(ctx, queryStr, taskID)
+	tag, err := q.db.Exec(ctx, queryStr, errorDescription, taskID)
 
 	if err != nil {
 		return fmt.Errorf("error occurred while changing task status to 'failed': %w", err)
