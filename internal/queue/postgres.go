@@ -51,7 +51,23 @@ func (q *PostgresQueue) Enqueue(ctx context.Context, taskType string, payload js
 }
 
 func (q *PostgresQueue) Dequeue() (*task.Task, bool, error)
-func (q *PostgresQueue) GetByID(ctx context.Context, taskID string) (*task.Task, error)
+
+func (q *PostgresQueue) GetByID(ctx context.Context, taskID string) (*task.Task, error) {
+	if err := uuid.Validate(taskID); err != nil {
+		return nil, task.ErrInvalidTaskUUID
+	}
+
+	queryStr := `
+		SELECT 
+		id, type, payload, status, created_at, 
+		started_at, finished_at, error
+		FROM tasks 
+		WHERE id = $1
+		`
+
+	return q.scanTask(q.db.QueryRow(ctx, queryStr, taskID))
+}
+
 func (q *PostgresQueue) Complete(ctx context.Context, taskID string) error
 func (q *PostgresQueue) Fail(ctx context.Context, taskID, errorDescription string) error
 
