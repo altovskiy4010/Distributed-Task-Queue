@@ -14,6 +14,7 @@ import (
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/database"
 	"github.com/altovskiy4010/Distributed-Task-Queue/internal/task"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -144,6 +145,22 @@ func TestPostgresQueue(t *testing.T) {
 
 				if tt.WantedErr != nil {
 					return
+				}
+
+				if taskCopy == nil {
+					t.Fatal("Enqueue returned a nil task")
+				}
+				if id, err := uuid.Parse(taskCopy.ID); err != nil || id == uuid.Nil {
+					t.Errorf("Enqueue returned an invalid task ID %q", taskCopy.ID)
+				}
+				if taskCopy.Status != task.PendingStatus {
+					t.Errorf("task status = %q, want %q", taskCopy.Status, task.PendingStatus)
+				}
+				if taskCopy.CreatedAt.IsZero() {
+					t.Error("CreatedAt is zero")
+				}
+				if taskCopy.StartedAt != nil || taskCopy.FinishedAt != nil {
+					t.Errorf("StartedAt = %v, FinishedAt = %v, want both nil", taskCopy.StartedAt, taskCopy.FinishedAt)
 				}
 
 				if tt.Type != taskCopy.Type {
