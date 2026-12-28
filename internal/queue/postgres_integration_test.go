@@ -1,3 +1,5 @@
+//go:build integration
+
 package queue
 
 import (
@@ -49,6 +51,8 @@ func setupPostgres(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("can't connect to the test db: %v", err)
 	}
 
+	defer db.Close()
+
 	provider, err := goose.NewProvider(
 		goose.DialectPostgres,
 		db,
@@ -65,15 +69,13 @@ func setupPostgres(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("can't apply migrations: %v", err)
 	}
 
-	db.Close()
-
 	pool, err := database.NewPostgresPool(t.Context(), dns, nil, nil)
-
-	t.Cleanup(func() { pool.Close() })
 
 	if err != nil {
 		t.Fatalf("can't create postgres pool: %v", err)
 	}
+
+	t.Cleanup(func() { pool.Close() })
 
 	pingCtx, pingStop := context.WithTimeout(t.Context(), 5*time.Second)
 
@@ -137,7 +139,7 @@ func TestPostgresQueue(t *testing.T) {
 				taskCopy, err := queue.Enqueue(t.Context(), tt.Type, tt.Payload)
 
 				if !errors.Is(err, tt.WantedErr) {
-					t.Errorf("wrong error, wanted: %v, got: %v\n", tt.WantedErr, err)
+					t.Fatalf("wrong error, wanted: %v, got: %v\n", tt.WantedErr, err)
 				}
 
 				if tt.WantedErr != nil {
@@ -150,8 +152,12 @@ func TestPostgresQueue(t *testing.T) {
 
 				var payloadFromQueueCopy, payloadFromTestCopy map[string]any
 
-				json.Unmarshal(taskCopy.Payload, &payloadFromQueueCopy)
-				json.Unmarshal(tt.Payload, &payloadFromTestCopy)
+				if err := json.Unmarshal(taskCopy.Payload, &payloadFromQueueCopy); err != nil {
+					t.Fatalf("cant unmarshal task payload from queue: %v", err)
+				}
+				if err := json.Unmarshal(tt.Payload, &payloadFromTestCopy); err != nil {
+					t.Fatalf("can't unmarshal test task payload: %v", err)
+				}
 
 				if diff := cmp.Diff(payloadFromTestCopy, payloadFromQueueCopy); diff != "" {
 					t.Errorf("JSONs are not equal (-want +got):\n%s", diff)
